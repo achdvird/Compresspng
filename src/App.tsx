@@ -204,7 +204,7 @@ export default function App() {
     setBusy(true); setNotice('Creating ZIP archive…');
     try {
       const files = ready.map(item => ({
-        name: item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'rotate' ? '-edited' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'rotate' ? item.file.type : format),
+        name: item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format),
         blob: new Blob([])
       }));
       for (let i = 0; i < ready.length; i++) {
