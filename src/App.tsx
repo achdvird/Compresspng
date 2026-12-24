@@ -113,6 +113,10 @@ export default function App() {
   const [comparePosition, setComparePosition] = useState(50);
   const [zoomItemId, setZoomItemId] = useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [darkMode, setDarkMode] = useState(() => {
+    try { return localStorage.getItem('compresspng-theme') === 'dark'; }
+    catch { return false; }
+  });
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +124,10 @@ export default function App() {
   const galleryRef = useRef<HTMLDivElement>(null);
   itemsRef.current = items;
   useEffect(() => () => { itemsRef.current.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); }); }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    try { localStorage.setItem('compresspng-theme', darkMode ? 'dark' : 'light'); } catch { /* Theme still works for this visit. */ }
+  }, [darkMode]);
 
   async function addFiles(list: FileList | File[]) {
     const incoming = Array.from(list), accepted = incoming.filter(f => ['image/png','image/jpeg','image/webp'].includes(f.type));
@@ -298,7 +306,7 @@ export default function App() {
   const savingFor = (item: Item) => item.outputSize ? Math.max(0, Math.round((1 - item.outputSize / item.file.size) * 100)) : 0;
 
   return <main className="shell">
-    <header className="top"><a className="brand" href="#"><span className="brand-icon">C</span>Compress<span>PNG</span></a><span className="privacy">🔒 Files stay on your device</span></header>
+    <header className="top"><a className="brand" href="#"><span className="brand-icon">C</span>Compress<span>PNG</span></a><div className="top-actions"><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={darkMode}><span aria-hidden="true">{darkMode ? '☀' : '☾'}</span><span>{darkMode ? 'LIGHT MODE' : 'DARK MODE'}</span></button><span className="privacy">🔒 Files stay on your device</span></div></header>
     <section className="hero"><div className="eyebrow">FREE ONLINE IMAGE TOOLS</div><h1>Compress images.<br/><span>Keep quality.</span></h1><p>Convert, compress and clean image metadata — right in your browser.</p></section>
     <section className="workspace">
       <nav className="tabs workspace-tabs">
