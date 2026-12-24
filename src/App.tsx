@@ -84,7 +84,16 @@ async function makeZip(files: { name: string; blob: Blob }[]) {
   const end = new Uint8Array(22), ev = new DataView(end.buffer);
   ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
   ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
-  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+  const parts = [...localParts, ...centralParts, end];
+  const totalLength = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  const output = new Uint8Array(totalLength);
+  let position = 0;
+  for (const part of parts) {
+    output.set(part, position);
+    position += part.byteLength;
+  }
+  // Pass a plain ArrayBuffer to Blob so TypeScript does not infer ArrayBufferLike.
+  return new Blob([output.buffer as ArrayBuffer], { type: 'application/zip' });
 }
 
 export default function App() {
