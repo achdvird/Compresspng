@@ -7,3 +7,6 @@
 @media(max-width:600px){.workspace-tabs{gap:4px}.workspace-tabs button{padding:13px 12px;font-size:15px}.resize-heading{align-items:flex-start;flex-direction:column;gap:4px}.resize-fields{gap:8px}}
 
 @media(max-width:600px){.workspace-tabs{overflow-x:auto}.workspace-tabs button{white-space:nowrap}}
+
+/* Drag-and-drop image upload */
+.workspace-panel{position:relative}.drop-hint{text-align:center;margin:-15px 0 18px;color:#9a8878;font-size:12px}.drag-overlay{position:absolute;z-index:20;inset:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;border:3px dashed var(--orange);border-radius:17px;background:#fffaf5f2;color:var(--dark-orange);font-size:15px;font-weight:800;pointer-events:none;backdrop-filter:blur(3px)}.drag-overlay span:last-child{font-size:12px;font-weight:500;color:#8a7868}.workspace-panel.drag-active{border-color:var(--orange)}
