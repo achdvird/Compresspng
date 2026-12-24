@@ -53,7 +53,6 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'exif'>('compress');
-  const [quality, setQuality] = useState(82);
   const [format, setFormat] = useState('image/webp');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -101,7 +100,7 @@ export default function App() {
     const mime = removeOnly ? item.file.type : format;
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(image, 0, 0); image.close();
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, quality / 100));
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, 0.82));
     if (blob.type !== mime) throw new Error('Your browser does not support ' + extension(mime).toUpperCase() + ' output.');
     const url = URL.createObjectURL(blob);
     setItems(prev => prev.map(x => {
@@ -171,7 +170,6 @@ export default function App() {
           <div className="thumb-strip">{items.map((item,index)=><button key={item.id} className={'thumb '+(index===current?'chosen':'')} onClick={()=>setCurrent(index)}><img src={item.preview} alt=""/><span>{index+1}</span></button>)}</div>
           {tab !== 'exif' ? <div className="settings">
             <div className="control"><label>{tab==='converter'?'Convert to':'Output format'}</label><select value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>
-            <div className="control"><label>Quality <b>{quality}%</b></label><input type="range" min="10" max="100" value={quality} onChange={e=>setQuality(Number(e.target.value))}/><small>Quality applies to JPG and WebP. PNG export is lossless and ignores this slider.</small></div>
           </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
           <div className="action-row">
             <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'} <i>{items.length}</i></button>
