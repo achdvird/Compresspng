@@ -194,7 +194,7 @@ export default function App() {
     if (!item.result) return;
     const a = document.createElement('a');
     a.href = item.result;
-    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' : format);
+    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
     document.body.appendChild(a); a.click(); a.remove();
   }
 
@@ -204,7 +204,7 @@ export default function App() {
     setBusy(true); setNotice('Creating ZIP archive…');
     try {
       const files = ready.map(item => ({
-        name: item.file.name.replace(/\\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format),
+        name: item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format),
         blob: new Blob([])
       }));
       for (let i = 0; i < ready.length; i++) {
