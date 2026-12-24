@@ -25,3 +25,21 @@
 .card-file-info span{font-size:10px;font-weight:700;line-height:1.25;letter-spacing:.2px}
 .card-file-info span:first-child{font-size:11px}
 @media(max-width:650px){.card-file-info{bottom:58px;padding:6px 5px;gap:2px}.card-file-info span{font-size:9px}.card-file-info span:first-child{font-size:10px}}
+
+
+/* Full-size image preview with adjustable zoom */
+.zoom-open{position:absolute;z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);border:1px solid #ffffffcc;border-radius:9px;padding:9px 13px;background:#21170fc9;color:white;font-size:11px;font-weight:800;letter-spacing:.6px;cursor:zoom-in;opacity:0;transition:opacity .18s ease}
+.preview-card:hover .zoom-open,.preview-card:focus-within .zoom-open{opacity:1}
+.zoom-modal{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;padding:18px;background:#111d;backdrop-filter:blur(5px)}
+.zoom-dialog{width:min(920px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #ffffff30;border-radius:18px;background:#fff;box-shadow:0 18px 70px #0007}
+.zoom-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #eee}
+.zoom-top strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#302820}
+.zoom-top button{flex:0 0 34px;width:34px;height:34px;border:0;border-radius:8px;background:#f5eee8;color:#44372e;font-size:25px;cursor:pointer}
+.zoom-image-area{height:min(68vh,650px);min-height:220px;overflow:auto;display:flex;align-items:center;justify-content:center;background:#f5f3f0}
+.zoom-image-area img{display:block;max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;transition:transform .12s ease}
+.zoom-controls{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 16px}
+.zoom-controls button{width:38px;height:38px;border:0;border-radius:9px;background:#fff0df;color:var(--dark-orange);font-size:23px;font-weight:800;cursor:pointer}
+.zoom-controls button:disabled{opacity:.35;cursor:not-allowed}
+.zoom-controls input{width:min(300px,45vw);accent-color:var(--orange)}
+.zoom-controls span{min-width:48px;text-align:right;color:#6f6258;font-size:12px;font-weight:800}
+@media(max-width:600px){.zoom-open{opacity:1;top:auto;bottom:105px;left:auto;right:9px;transform:none;padding:7px 9px;font-size:9px}.zoom-modal{padding:9px}.zoom-dialog{border-radius:13px}.zoom-image-area{height:65vh;min-height:180px}.zoom-controls{gap:9px;padding:11px 9px}}
