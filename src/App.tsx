@@ -54,6 +54,7 @@ export default function App() {
   const [tab, setTab] = useState<'converter'|'compress'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [busy, setBusy] = useState(false);
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,10 +116,15 @@ export default function App() {
     setBusy(true); setNotice('');
     let done = 0;
     try {
-      for (const item of items) { await processOne(item, tab === 'exif'); done++; }
-      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : done + ' image(s) processed successfully.');
+      for (const item of items) {
+        setProcessingId(item.id);
+        await new Promise(resolve => window.setTimeout(resolve, 80));
+        await processOne(item, tab === 'exif');
+        done++;
+      }
+      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : done + ' image(s) compressed successfully.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
-    finally { setBusy(false); }
+    finally { setProcessingId(null); setBusy(false); }
   }
 
   function saveItem(item: Item) {
@@ -165,9 +171,9 @@ export default function App() {
                   <img src={item.preview} alt={item.file.name}/>
                   <div className="preview-shade"/>
                   <strong className="preview-name">{item.file.name}</strong>
-                  <span className="saving-number">-{savingFor(item)}%</span>
-                  <button className="card-save" disabled={!item.result} onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button>
-                  {item.result && <span className="ready-label">READY</span>}
+                  <span className="saving-number">{item.result ? '-' + savingFor(item) + '%' : '—'}</span>
+                  {processingId === item.id && <div className="image-loading"><span className="loading-spinner"/><strong>COMPRESSING</strong></div>}
+                  {item.result && <><button className="card-save" onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button><span className="ready-label">DONE</span></>}
                 </article>)}
               </div>
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
