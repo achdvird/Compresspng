@@ -132,6 +132,18 @@ export default function App() {
     setNotice('');
   }
 
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files || []);
+      const images = files.filter(file => ['image/png','image/jpeg','image/webp'].includes(file.type));
+      if (!images.length) return;
+      event.preventDefault();
+      void addFiles(images);
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  });
+
   function removeItem(id: string) {
     setItems(prev => {
       const removed = prev.find(item => item.id === id);
@@ -265,7 +277,7 @@ export default function App() {
           <button className="clear-files" onClick={clearAll}><span>⊗</span> CLEAR</button>
           <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
         </div>
-        <div className="drop-hint">You can also drag and drop images into this workspace</div>
+        <div className="drop-hint">Drag and drop images here, or paste a copied image with Ctrl + V</div>
         {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
           <>
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
