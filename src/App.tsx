@@ -111,6 +111,8 @@ export default function App() {
   const [completedCount, setCompletedCount] = useState(0);
   const [progressTotal, setProgressTotal] = useState(0);
   const [comparePosition, setComparePosition] = useState(50);
+  const [zoomItemId, setZoomItemId] = useState<string | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -327,6 +329,7 @@ export default function App() {
                   <button className={'queue-check '+(selectedIds.includes(item.id)?'checked':'')} onClick={e=>{e.stopPropagation();toggleSelected(item.id);}} aria-label={selectedIds.includes(item.id)?'Deselect image':'Select image'} aria-pressed={selectedIds.includes(item.id)}>{selectedIds.includes(item.id)?'✓':''}</button>
                   <button className="remove-current" onClick={e=>{e.stopPropagation();removeItem(item.id);}} aria-label="Remove image">×</button>
                   <img src={item.preview} alt={item.file.name}/>
+                  <button className="zoom-open" onClick={e=>{e.stopPropagation();setZoomItemId(item.id);setZoomLevel(1);}} aria-label={'Zoom preview of '+item.file.name}>⌕ &nbsp; ZOOM</button>
                   <div className="preview-shade"/>
                   <strong className="preview-name">{item.file.name}</strong>
                   <span className="saving-number">{item.result ? '-' + savingFor(item) + '%' : '—'}</span>
@@ -381,6 +384,13 @@ export default function App() {
       </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
       <p className="privacy-note">🔒 Processing happens in your browser — your files never leave your device.</p>
     </section>}
+    {zoomItemId && items.some(item=>item.id===zoomItemId) && <div className="zoom-modal" role="dialog" aria-modal="true" aria-label="Image zoom preview" onClick={()=>setZoomItemId(null)}>
+      <div className="zoom-dialog" onClick={e=>e.stopPropagation()}>
+        <div className="zoom-top"><strong>{items.find(item=>item.id===zoomItemId)?.file.name}</strong><button onClick={()=>setZoomItemId(null)} aria-label="Close image preview">×</button></div>
+        <div className="zoom-image-area"><img src={items.find(item=>item.id===zoomItemId)?.preview} alt="Large image preview" style={{transform:`scale(${zoomLevel})`}}/></div>
+        <div className="zoom-controls"><button onClick={()=>setZoomLevel(value=>Math.max(1,Number((value-0.25).toFixed(2))))} disabled={zoomLevel<=1} aria-label="Zoom out">−</button><input type="range" min="1" max="3" step="0.25" value={zoomLevel} onChange={e=>setZoomLevel(Number(e.target.value))} aria-label="Image zoom level"/><button onClick={()=>setZoomLevel(value=>Math.min(3,Number((value+0.25).toFixed(2))))} disabled={zoomLevel>=3} aria-label="Zoom in">+</button><span>{Math.round(zoomLevel*100)}%</span></div>
+      </div>
+    </div>}
     <footer><strong>CompressPNG</strong><span>Your images stay on your device while you convert, compress or remove metadata.</span><small>© {new Date().getFullYear()} CompressPNG</small></footer>
   </main>;
 }
