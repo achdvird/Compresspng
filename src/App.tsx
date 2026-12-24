@@ -99,14 +99,11 @@ async function makeZip(files: { name: string; blob: Blob }[]) {
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'rotate'|'exif'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [resizeWidth, setResizeWidth] = useState('');
   const [resizeHeight, setResizeHeight] = useState('');
   const [resizeRatio, setResizeRatio] = useState(1);
-  const [rotation, setRotation] = useState(0);
-  const [flipX, setFlipX] = useState(false);
-  const [flipY, setFlipY] = useState(false);
   const [busy, setBusy] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -151,22 +148,13 @@ export default function App() {
     const canvas = document.createElement('canvas');
     const requestedWidth = Number(resizeWidth);
     const requestedHeight = Number(resizeHeight);
-    const turn = tab === 'rotate' ? ((rotation % 360) + 360) % 360 : 0;
-    const quarterTurn = turn === 90 || turn === 270;
-    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth)) : tab === 'rotate' && quarterTurn ? image.height : image.width;
-    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : tab === 'rotate' && quarterTurn ? image.width : image.height;
+    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth));
+    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight));
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' || tab === 'rotate' ? item.file.type : format;
+    const mime = removeOnly || tab === 'resize' ? item.file.type : format;
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    if (tab === 'rotate') {
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(turn * Math.PI / 180);
-      ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-      ctx.drawImage(image, -image.width / 2, -image.height / 2);
-    } else {
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    }
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
     let blob: Blob;
     if (!removeOnly && tab === 'compress') {
@@ -197,7 +185,7 @@ export default function App() {
         await processOne(item, tab === 'exif');
         done++;
       }
-      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : tab === 'resize' ? done + ' image(s) resized successfully.' : tab === 'rotate' ? done + ' image(s) rotated/flipped successfully.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : tab === 'resize' ? done + ' image(s) resized successfully.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
@@ -206,7 +194,7 @@ export default function App() {
     if (!item.result) return;
     const a = document.createElement('a');
     a.href = item.result;
-    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'rotate' ? '-edited' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'rotate' ? item.file.type : format);
+    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
     document.body.appendChild(a); a.click(); a.remove();
   }
 
@@ -256,7 +244,6 @@ export default function App() {
         <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
         <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
         <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
-        <button className={tab==='rotate'?'active':''} onClick={()=>{setTab('rotate');setNotice('');}}>Rotate &amp; Flip</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
       </nav>
       <div className="panel workspace-panel">
@@ -284,7 +271,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='rotate'?'APPLY EDITS':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
           </>
@@ -295,7 +282,6 @@ export default function App() {
     {selected && <section className="details-panel">
       <div className="details-title"><h2>{selected.file.name}</h2><span>{extension(selected.file.type).toUpperCase()} · {selected.file.type.split('/')[1]?.toUpperCase()}</span></div>
       {tab !== 'exif' ? <div className="details-content">
-        {tab === 'rotate' && <div className="rotate-controls"><div className="rotate-heading"><strong>Rotate &amp; flip image</strong><span>Changes apply to all selected images</span></div><div className="rotate-buttons"><button type="button" onClick={()=>setRotation(v=>(v+270)%360)}>↶ Rotate left</button><button type="button" onClick={()=>setRotation(v=>(v+90)%360)}>↷ Rotate right</button><button type="button" className={flipX?'chosen':''} onClick={()=>setFlipX(v=>!v)}>⇆ Flip horizontal</button><button type="button" className={flipY?'chosen':''} onClick={()=>setFlipY(v=>!v)}>⇅ Flip vertical</button></div><p>Rotation: {rotation}° · Horizontal flip: {flipX?'On':'Off'} · Vertical flip: {flipY?'On':'Off'}</p><button type="button" className="reset-edit" onClick={()=>{setRotation(0);setFlipX(false);setFlipY(false);}}>Reset edits</button></div>}
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>}
         <div className="size-comparison">
