@@ -101,6 +101,7 @@ export default function App() {
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
+  const [targetSize, setTargetSize] = useState('100');
   const [busy, setBusy] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -149,7 +150,16 @@ export default function App() {
     const mime = removeOnly ? item.file.type : format;
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(image, 0, 0); image.close();
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, 0.82));
+    let blob: Blob;
+    if (!removeOnly && tab === 'compress') {
+      const targetBytes = Number(targetSize) * 1024;
+      const encode = (quality: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, quality));
+      let quality = 0.92;
+      blob = await encode(quality);
+      while (blob.size > targetBytes && quality > 0.12) { quality = Math.max(0.12, quality - 0.08); blob = await encode(quality); }
+    } else {
+      blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, 0.82));
+    }
     if (blob.type !== mime) throw new Error('Your browser does not support ' + extension(mime).toUpperCase() + ' output.');
     const url = URL.createObjectURL(blob);
     setItems(prev => prev.map(x => {
@@ -170,7 +180,8 @@ export default function App() {
         await processOne(item, tab === 'exif');
         done++;
       }
-      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : done + ' image(s) compressed successfully.');
+      const missed = tab === 'compress' ? items.filter(item => !item.outputSize || item.outputSize > Number(targetSize) * 1024).length : 0;
+      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : done + ' image(s) processed.' + (missed ? ' ' + missed + ' image(s) could not reach the ' + targetSize + ' KB target; the best available result was kept.' : ' All images reached the selected target size.'));
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
@@ -227,6 +238,7 @@ export default function App() {
           <button className="clear-files" onClick={clearAll}><span>⊗</span> CLEAR</button>
           <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
         </div>
+        {tab === 'compress' && items.length > 0 && <div className="target-control"><label htmlFor="target-size">Target file size</label><select id="target-size" value={targetSize} onChange={e=>setTargetSize(e.target.value)}><option value="20">20 KB</option><option value="50">50 KB</option><option value="100">100 KB</option><option value="200">200 KB</option><option value="500">500 KB</option><option value="1024">1 MB</option></select><span>Best effort · quality adjusts automatically</span></div>}
         {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
           <>
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
