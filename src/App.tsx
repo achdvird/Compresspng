@@ -259,7 +259,7 @@ export default function App() {
             </div>
             <div className="action-row">
               <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'}</button>
-              <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ZIP <i>{readyCount}</i></button>
+              <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
           </>
         }
