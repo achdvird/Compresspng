@@ -7,3 +7,6 @@
 @media(max-width:600px){.workspace-tabs{gap:4px}.workspace-tabs button{padding:13px 12px;font-size:15px}.resize-heading{align-items:flex-start;flex-direction:column;gap:4px}.resize-fields{gap:8px}}
 
 @media(max-width:600px){.workspace-tabs{overflow-x:auto}.workspace-tabs button{white-space:nowrap}}
+
+/* Rotate and flip workspace controls */
+.rotate-controls{margin:0 0 24px;padding:20px;border:1px solid #f1e3d6;border-radius:16px;background:#fffaf5}.rotate-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.rotate-heading strong{font-size:16px}.rotate-heading span,.rotate-controls p{font-size:12px;color:#888}.rotate-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rotate-buttons button,.reset-edit{border:1px solid #edc49d;border-radius:10px;background:white;color:#8d3900;padding:12px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}.rotate-buttons button.chosen{background:#ffead5;border-color:var(--orange);color:#773000}.rotate-controls p{margin:13px 0 10px}.reset-edit{background:var(--dark-orange);color:white;border-color:var(--dark-orange)}@media(max-width:600px){.rotate-controls{padding:14px}.rotate-heading{align-items:flex-start;flex-direction:column;gap:5px}.rotate-buttons{gap:8px}.rotate-buttons button{padding:12px 8px;font-size:12px}}
