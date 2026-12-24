@@ -109,6 +109,7 @@ export default function App() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
   const [progressTotal, setProgressTotal] = useState(0);
+  const [comparePosition, setComparePosition] = useState(50);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -305,9 +306,21 @@ export default function App() {
           <div><span>Before:</span><strong>{formatBytes(selected.file.size)}</strong></div>
           <div><span>After:</span><strong className={selected.outputSize && selected.outputSize < selected.file.size ? 'positive':''}>{selected.outputSize ? formatBytes(selected.outputSize)+' ('+ (selected.outputSize < selected.file.size ? '-' : '+') + Math.abs(savingFor(selected))+'%)' : '—'}</strong></div>
         </div>
-        <div className="compare-images">
-          <div><span>BEFORE</span><img src={selected.preview} alt="Original image"/></div>
-          <div><span>AFTER</span>{selected.result ? <img src={selected.result} alt="Processed image"/> : <div className="after-placeholder">Process image to preview result</div>}</div>
+        <div className="comparison-section">
+          <div className="comparison-heading"><strong>Visual quality comparison</strong><span>{selected.result ? 'Drag the handle to compare' : 'Process this image to compare results'}</span></div>
+          {selected.result ? <div className="comparison-slider">
+            <img className="comparison-before" src={selected.preview} alt="Original image"/>
+            <div className="comparison-after" style={{ clipPath: `inset(0 0 0 ${comparePosition}%)` }}>
+              <img src={selected.result} alt="Compressed image"/>
+            </div>
+            <span className="comparison-label before-label">BEFORE</span>
+            <span className="comparison-label after-label">AFTER</span>
+            <div className="comparison-divider" style={{ left: `${comparePosition}%` }}><span>↔</span></div>
+            <input className="comparison-range" type="range" min="0" max="100" value={comparePosition} onChange={e=>setComparePosition(Number(e.target.value))} aria-label="Drag to compare original and processed image"/>
+          </div> : <div className="comparison-empty">
+            <div><span>BEFORE</span><img src={selected.preview} alt="Original image"/></div>
+            <div className="after-placeholder">Process image to preview the result</div>
+          </div>}
         </div>
       </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
       <p className="privacy-note">🔒 Processing happens in your browser — your files never leave your device.</p>
