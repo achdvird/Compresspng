@@ -99,8 +99,11 @@ async function makeZip(files: { name: string; blob: Blob }[]) {
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'exif'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
+  const [resizeWidth, setResizeWidth] = useState('');
+  const [resizeHeight, setResizeHeight] = useState('');
+  const [resizeRatio, setResizeRatio] = useState(1);
   const [busy, setBusy] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -143,12 +146,15 @@ export default function App() {
   async function processOne(item: Item, removeOnly = false) {
     const image = await createImageBitmap(item.file);
     const canvas = document.createElement('canvas');
-    canvas.width = image.width; canvas.height = image.height;
+    const requestedWidth = Number(resizeWidth);
+    const requestedHeight = Number(resizeHeight);
+    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth)) : image.width;
+    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly ? item.file.type : format;
+    const mime = removeOnly || tab === 'resize' ? item.file.type : format;
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    ctx.drawImage(image, 0, 0); image.close();
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height); image.close();
     let blob: Blob;
     if (!removeOnly && tab === 'compress') {
       const encode = (quality: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, quality));
@@ -187,7 +193,7 @@ export default function App() {
     if (!item.result) return;
     const a = document.createElement('a');
     a.href = item.result;
-    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' ? item.file.type : format);
+    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
     document.body.appendChild(a); a.click(); a.remove();
   }
 
@@ -197,7 +203,7 @@ export default function App() {
     setBusy(true); setNotice('Creating ZIP archive…');
     try {
       const files = ready.map(item => ({
-        name: item.file.name.replace(/\\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' ? item.file.type : format),
+        name: item.file.name.replace(/\\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format),
         blob: new Blob([])
       }));
       for (let i = 0; i < ready.length; i++) {
@@ -217,6 +223,15 @@ export default function App() {
   }
 
   const selected = items[current];
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    createImageBitmap(selected.file).then(image => {
+      if (active) { setResizeRatio(image.width / image.height); setResizeWidth(String(image.width)); setResizeHeight(String(image.height)); }
+      image.close();
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [selected?.id]);
   const readyCount = items.filter(item => item.result).length;
   const savingFor = (item: Item) => item.outputSize ? Math.max(0, Math.round((1 - item.outputSize / item.file.size) * 100)) : 0;
 
@@ -227,6 +242,7 @@ export default function App() {
       <nav className="tabs workspace-tabs">
         <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
         <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
+        <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
       </nav>
       <div className="panel workspace-panel">
@@ -254,7 +270,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
           </>
@@ -265,6 +281,7 @@ export default function App() {
     {selected && <section className="details-panel">
       <div className="details-title"><h2>{selected.file.name}</h2><span>{extension(selected.file.type).toUpperCase()} · {selected.file.type.split('/')[1]?.toUpperCase()}</span></div>
       {tab !== 'exif' ? <div className="details-content">
+        {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio)));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>}
         <div className="size-comparison">
           <div><span>Before:</span><strong>{formatBytes(selected.file.size)}</strong></div>
