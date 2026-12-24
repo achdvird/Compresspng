@@ -105,6 +105,7 @@ export default function App() {
   const [resizeHeight, setResizeHeight] = useState('');
   const [resizeRatio, setResizeRatio] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
@@ -246,12 +247,17 @@ export default function App() {
         <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
       </nav>
-      <div className="panel workspace-panel">
+      <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
+        onDragOver={e=>{e.preventDefault();setDragActive(true);}}
+        onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node | null))setDragActive(false);}}
+        onDrop={e=>{e.preventDefault();setDragActive(false);if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files);}}>
+        {dragActive && <div className="drag-overlay"><span className="upload-icon">↑</span><strong>DROP YOUR IMAGES HERE</strong><span>PNG, JPG and WebP</span></div>}
         <div className="toolbar">
           <button className="select-files" onClick={()=>inputRef.current?.click()}><span>⊕</span> SELECT FILES</button>
           <button className="clear-files" onClick={clearAll}><span>⊗</span> CLEAR</button>
           <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
         </div>
+        <div className="drop-hint">You can also drag and drop images into this workspace</div>
         {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
           <>
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
