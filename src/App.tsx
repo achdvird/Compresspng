@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 type Meta = Record<string, string>;
-type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; metadata: Meta };
+type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; metadata: Meta; width: number; height: number };
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
 
@@ -124,7 +124,13 @@ export default function App() {
     const rejected = incoming.length - accepted.length;
     const additions = await Promise.all(accepted.map(async file => {
       const buffer = await file.arrayBuffer();
-      return { id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), metadata: readExif(buffer) } as Item;
+      let width = 0, height = 0;
+      try {
+        const image = await createImageBitmap(file);
+        width = image.width; height = image.height;
+        image.close();
+      } catch { /* Keep the file in the queue even if dimensions cannot be read. */ }
+      return { id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), metadata: readExif(buffer), width, height } as Item;
     }));
     setItems(prev => [...prev, ...additions]);
     setProgressTotal(0); setCompletedCount(0);
@@ -324,6 +330,10 @@ export default function App() {
                   <div className="preview-shade"/>
                   <strong className="preview-name">{item.file.name}</strong>
                   <span className="saving-number">{item.result ? '-' + savingFor(item) + '%' : '—'}</span>
+                  <div className="card-file-info">
+                    <span>{item.width && item.height ? item.width + ' × ' + item.height : 'Dimensions unavailable'}</span>
+                    <span>{extension(item.file.type).toUpperCase()} · {formatBytes(item.file.size)}</span>
+                  </div>
                   {processingId === item.id && <div className="image-loading"><span className="loading-spinner"/><strong>COMPRESSING</strong></div>}
                   {item.result && <><button className="card-save" onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button><span className="ready-label">DONE</span></>}
                 </article>)}
