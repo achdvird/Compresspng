@@ -148,8 +148,8 @@ export default function App() {
     const canvas = document.createElement('canvas');
     const requestedWidth = Number(resizeWidth);
     const requestedHeight = Number(resizeHeight);
-    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth));
-    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight));
+    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth)) : image.width;
+    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
     const mime = removeOnly || tab === 'resize' ? item.file.type : format;
