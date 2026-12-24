@@ -43,3 +43,12 @@
 .zoom-controls input{width:min(300px,45vw);accent-color:var(--orange)}
 .zoom-controls span{min-width:48px;text-align:right;color:#6f6258;font-size:12px;font-weight:800}
 @media(max-width:600px){.zoom-open{opacity:1;top:auto;bottom:105px;left:auto;right:9px;transform:none;padding:7px 9px;font-size:9px}.zoom-modal{padding:9px}.zoom-dialog{border-radius:13px}.zoom-image-area{height:65vh;min-height:180px}.zoom-controls{gap:9px;padding:11px 9px}}
+
+
+/* Editable output filename */
+.filename-editor{max-width:560px;margin:0 auto 22px;padding:15px 17px;border:1px solid #f0dfce;border-radius:12px;background:#fffaf5}
+.filename-editor>label{display:block;margin-bottom:8px;color:#44382e;font-size:13px;font-weight:800}
+.filename-editor>div{display:flex;align-items:center;gap:8px}
+.filename-editor input{flex:1;min-width:0;padding:11px 12px;border:1px solid #e4d5c7;border-radius:8px;background:#fff;color:#292d35;font:inherit;font-size:14px}
+.filename-editor>div span{flex:0 0 auto;color:#806d5d;font-size:13px;font-weight:700}
+.filename-editor small{display:block;margin-top:8px;color:#968577;font-size:11px;line-height:1.45}
