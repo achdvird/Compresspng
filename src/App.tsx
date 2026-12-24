@@ -48,6 +48,45 @@ function readExif(buffer: ArrayBuffer): Meta {
   return result;
 }
 
+
+function crc32(data: Uint8Array) {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (-(crc & 1) & 0xedb88320);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+async function makeZip(files: { name: string; blob: Blob }[]) {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [], centralParts: Uint8Array[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const data = new Uint8Array(await file.blob.arrayBuffer());
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true); lv.setUint16(26, name.length, true); local.set(name, 30);
+    localParts.push(local, data);
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true); central.set(name, 46);
+    centralParts.push(central);
+    offset += local.length + data.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+}
+
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [current, setCurrent] = useState(0);
@@ -135,10 +174,29 @@ export default function App() {
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  function saveAll() {
+  async function saveAll() {
     const ready = items.filter(item => item.result);
-    ready.forEach((item, index) => window.setTimeout(() => saveItem(item), index * 350));
-    if (ready.length) setNotice('Starting ' + ready.length + ' download(s). Your browser may ask you to allow multiple downloads.');
+    if (!ready.length) return;
+    setBusy(true); setNotice('Creating ZIP archive…');
+    try {
+      const files = ready.map(item => ({
+        name: item.file.name.replace(/\\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' ? item.file.type : format),
+        blob: new Blob([])
+      }));
+      for (let i = 0; i < ready.length; i++) {
+        const response = await fetch(ready[i].result!);
+        files[i].blob = await response.blob();
+      }
+      const zip = await makeZip(files);
+      const url = URL.createObjectURL(zip);
+      const link = document.createElement('a');
+      link.href = url; link.download = 'CompressPNG-images.zip';
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setNotice('ZIP archive created with ' + ready.length + ' processed image(s).');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create ZIP archive.');
+    } finally { setBusy(false); }
   }
 
   const selected = items[current];
@@ -180,7 +238,7 @@ export default function App() {
             </div>
             <div className="action-row">
               <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'}</button>
-              <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
+              <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ZIP <i>{readyCount}</i></button>
             </div>
           </>
         }
