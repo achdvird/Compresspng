@@ -107,6 +107,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [completedCount, setCompletedCount] = useState(0);
+  const [progressTotal, setProgressTotal] = useState(0);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +125,7 @@ export default function App() {
       return { id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), metadata: readExif(buffer) } as Item;
     }));
     setItems(prev => [...prev, ...additions]);
+    setProgressTotal(0); setCompletedCount(0);
     if (additions.length) setCurrent(items.length);
     setStatus('Added ' + additions.length + ' of ' + incoming.length + (rejected ? '. Unsupported files skipped: ' + rejected + '.' : ' file(s).'));
     setNotice('');
@@ -133,6 +136,7 @@ export default function App() {
       const removed = prev.find(item => item.id === id);
       if (removed) { URL.revokeObjectURL(removed.preview); if (removed.result) URL.revokeObjectURL(removed.result); }
       const next = prev.filter(item => item.id !== id);
+      setProgressTotal(0); setCompletedCount(0);
       setCurrent(i => Math.max(0, Math.min(i, next.length - 1)));
       return next;
     });
@@ -141,6 +145,7 @@ export default function App() {
   function clearAll() {
     items.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); });
     setItems([]); setCurrent(0); setStatus('Workspace cleared.'); setNotice('');
+    setProgressTotal(0); setCompletedCount(0);
     if (inputRef.current) inputRef.current.value = '';
   }
 
@@ -178,6 +183,7 @@ export default function App() {
   async function processAll() {
     if (!items.length) return;
     setBusy(true); setNotice('');
+    setProgressTotal(items.length); setCompletedCount(0);
     let done = 0;
     try {
       for (const item of items) {
@@ -185,6 +191,7 @@ export default function App() {
         await new Promise(resolve => window.setTimeout(resolve, 80));
         await processOne(item, tab === 'exif');
         done++;
+        setCompletedCount(done);
       }
       setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : tab === 'resize' ? done + ' image(s) resized successfully.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
@@ -280,6 +287,10 @@ export default function App() {
               <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
+            {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
+              <div className="batch-progress-top"><strong>{completedCount === progressTotal ? 'All images are ready!' : busy ? 'Processing your images…' : 'Processing paused'}</strong><span>{completedCount} of {progressTotal} images completed · {Math.round(completedCount / progressTotal * 100)}%</span></div>
+              <div className="batch-progress-track"><div className="batch-progress-fill" style={{ width: `${completedCount / progressTotal * 100}%` }}/></div>
+            </div>}
           </>
         }
         {(status || notice) && <div className="status-message">{notice || status}</div>}
