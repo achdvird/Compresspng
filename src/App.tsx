@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 
 type Meta = Record<string, string>;
 type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; metadata: Meta };
-
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
 
@@ -59,6 +58,7 @@ export default function App() {
   const [status, setStatus] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<Item[]>([]);
+  const galleryRef = useRef<HTMLDivElement>(null);
   itemsRef.current = items;
   useEffect(() => () => { itemsRef.current.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); }); }, []);
 
@@ -71,7 +71,7 @@ export default function App() {
     }));
     setItems(prev => [...prev, ...additions]);
     if (additions.length) setCurrent(items.length);
-    setStatus('Added ' + additions.length + ' of ' + incoming.length + (rejected ? '. Not added: unsupported format — ' + rejected + '.' : ' file(s).'));
+    setStatus('Added ' + additions.length + ' of ' + incoming.length + (rejected ? '. Unsupported files skipped: ' + rejected + '.' : ' file(s).'));
     setNotice('');
   }
 
@@ -121,65 +121,81 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  function saveItem(item: Item) {
+    if (!item.result) return;
+    const a = document.createElement('a');
+    a.href = item.result;
+    a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' ? item.file.type : format);
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
   function saveAll() {
     const ready = items.filter(item => item.result);
-    ready.forEach((item, index) => {
-      window.setTimeout(() => {
-        const a = document.createElement('a');
-        a.href = item.result!;
-        a.download = item.file.name.replace(/\.[^.]+$/, '') + (tab === 'exif' ? '-metadata-removed' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' ? item.file.type : format);
-        document.body.appendChild(a); a.click(); a.remove();
-      }, index * 350);
-    });
+    ready.forEach((item, index) => window.setTimeout(() => saveItem(item), index * 350));
     if (ready.length) setNotice('Starting ' + ready.length + ' download(s). Your browser may ask you to allow multiple downloads.');
   }
 
   const selected = items[current];
   const readyCount = items.filter(item => item.result).length;
-  const saving = selected?.outputSize ? Math.round((1 - selected.outputSize / selected.file.size) * 100) : 0;
+  const savingFor = (item: Item) => item.outputSize ? Math.max(0, Math.round((1 - item.outputSize / item.file.size) * 100)) : 0;
 
   return <main className="shell">
     <header className="top"><a className="brand" href="#"><span className="brand-icon">C</span>Compress<span>PNG</span></a><span className="privacy">🔒 Files stay on your device</span></header>
     <section className="hero"><div className="eyebrow">FREE ONLINE IMAGE TOOLS</div><h1>Compress images.<br/><span>Keep quality.</span></h1><p>Convert, compress and clean image metadata — right in your browser.</p></section>
-    <nav className="tabs workspace-tabs">
-      <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
-      <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
-      <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
-    </nav>
-    <section className="panel workspace-panel">
-      <div className="toolbar">
-        <button className="select-files" onClick={()=>inputRef.current?.click()}><span>↑</span> SELECT FILES</button>
-        <button className="clear-files" onClick={clearAll}><span>×</span> CLEAR</button>
-        <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
-      </div>
-      {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
-        <>
-          <div className="gallery">
-            <button className="gallery-arrow previous" disabled={current===0} onClick={()=>setCurrent(i=>Math.max(0,i-1))} aria-label="Previous image">‹</button>
-            <div className="preview-card">
-              <img src={selected.preview} alt={selected.file.name}/>
-              <div className="preview-shade"/>
-              <strong className="preview-name">{selected.file.name}</strong>
-              <span className="format-label">{extension(selected.file.type).toUpperCase()}</span>
-              <button className="remove-current" onClick={()=>removeItem(selected.id)} aria-label="Remove image">×</button>
-              {selected.result && <span className="ready-label">READY</span>}
+    <section className="workspace">
+      <nav className="tabs workspace-tabs">
+        <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
+        <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
+        <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
+      </nav>
+      <div className="panel workspace-panel">
+        <div className="toolbar">
+          <button className="select-files" onClick={()=>inputRef.current?.click()}><span>⊕</span> SELECT FILES</button>
+          <button className="clear-files" onClick={clearAll}><span>⊗</span> CLEAR</button>
+          <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
+        </div>
+        {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
+          <>
+            <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
+            <div className="gallery-wrap">
+              <button className="gallery-arrow previous" onClick={()=>galleryRef.current?.scrollBy({left:-250,behavior:'smooth'})} aria-label="Scroll images left">‹</button>
+              <div className="gallery" ref={galleryRef}>
+                {items.map((item,index)=><article className={'preview-card '+(index===current?'selected':'')} key={item.id} onClick={()=>setCurrent(index)}>
+                  <button className="remove-current" onClick={e=>{e.stopPropagation();removeItem(item.id);}} aria-label="Remove image">×</button>
+                  <img src={item.preview} alt={item.file.name}/>
+                  <div className="preview-shade"/>
+                  <strong className="preview-name">{item.file.name}</strong>
+                  <span className="saving-number">-{savingFor(item)}%</span>
+                  <button className="card-save" disabled={!item.result} onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button>
+                  {item.result && <span className="ready-label">READY</span>}
+                </article>)}
+              </div>
+              <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
-            <button className="gallery-arrow next" disabled={current===items.length-1} onClick={()=>setCurrent(i=>Math.min(items.length-1,i+1))} aria-label="Next image">›</button>
-          </div>
-          <div className="file-count">{current+1} / {items.length} images <span>·</span> {formatBytes(selected.file.size)} {selected.outputSize ? '· '+formatBytes(selected.outputSize)+' output · '+saving+'% smaller' : ''}</div>
-          <div className="thumb-strip">{items.map((item,index)=><button key={item.id} className={'thumb '+(index===current?'chosen':'')} onClick={()=>setCurrent(index)}><img src={item.preview} alt=""/><span>{index+1}</span></button>)}</div>
-          {tab !== 'exif' ? <div className="settings">
-            <div className="control"><label>{tab==='converter'?'Convert to':'Output format'}</label><select value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>
-          </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
-          <div className="action-row">
-            <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'} <i>{items.length}</i></button>
-            <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL {readyCount ? '('+readyCount+')' : ''}</button>
-          </div>
-        </>
-      }
-      {(status || notice) && <div className="status-message">{notice || status}</div>}
-      <p className="privacy-note">🔒 Images are processed on your device. They are not uploaded to our server.</p>
+            <div className="action-row">
+              <button className="process-button" disabled={busy} onClick={processAll}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
+            </div>
+          </>
+        }
+        {(status || notice) && <div className="status-message">{notice || status}</div>}
+      </div>
     </section>
+    {selected && <section className="details-panel">
+      <div className="details-title"><h2>{selected.file.name}</h2><span>{extension(selected.file.type).toUpperCase()} · {selected.file.type.split('/')[1]?.toUpperCase()}</span></div>
+      {tab !== 'exif' ? <div className="details-content">
+        {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>}
+        <div className="size-comparison">
+          <div><span>Before:</span><strong>{formatBytes(selected.file.size)}</strong></div>
+          <div><span>After:</span><strong className={selected.outputSize && selected.outputSize < selected.file.size ? 'positive':''}>{selected.outputSize ? formatBytes(selected.outputSize)+' ('+ (selected.outputSize < selected.file.size ? '-' : '+') + Math.abs(savingFor(selected))+'%)' : '—'}</strong></div>
+        </div>
+        <div className="compare-images">
+          <div><span>BEFORE</span><img src={selected.preview} alt="Original image"/></div>
+          <div><span>AFTER</span>{selected.result ? <img src={selected.result} alt="Processed image"/> : <div className="after-placeholder">Process image to preview result</div>}</div>
+        </div>
+      </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
+      <p className="privacy-note">🔒 Processing happens in your browser — your files never leave your device.</p>
+    </section>}
     <footer><strong>CompressPNG</strong><span>Your images stay on your device while you convert, compress or remove metadata.</span><small>© {new Date().getFullYear()} CompressPNG</small></footer>
   </main>;
 }
