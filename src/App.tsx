@@ -98,6 +98,7 @@ async function makeZip(files: { name: string; blob: Blob }[]) {
 
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
@@ -144,7 +145,32 @@ export default function App() {
     return () => window.removeEventListener('paste', handlePaste);
   });
 
+  function toggleSelected(id: string) {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id]);
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(prev => prev.length === items.length ? [] : items.map(item => item.id));
+  }
+
+  function removeSelected() {
+    if (!selectedIds.length) return;
+    const ids = new Set(selectedIds);
+    items.filter(item => ids.has(item.id)).forEach(item => {
+      URL.revokeObjectURL(item.preview);
+      if (item.result) URL.revokeObjectURL(item.result);
+    });
+    const remaining = items.filter(item => !ids.has(item.id));
+    setItems(remaining);
+    setSelectedIds([]);
+    setCurrent(index => Math.max(0, Math.min(index, remaining.length - 1)));
+    setProgressTotal(0); setCompletedCount(0);
+    setStatus('Removed selected images.');
+    setNotice('');
+  }
+
   function removeItem(id: string) {
+    setSelectedIds(prev => prev.filter(value => value !== id));
     setItems(prev => {
       const removed = prev.find(item => item.id === id);
       if (removed) { URL.revokeObjectURL(removed.preview); if (removed.result) URL.revokeObjectURL(removed.result); }
@@ -157,7 +183,7 @@ export default function App() {
 
   function clearAll() {
     items.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); });
-    setItems([]); setCurrent(0); setStatus('Workspace cleared.'); setNotice('');
+    setItems([]); setSelectedIds([]); setCurrent(0); setStatus('Workspace cleared.'); setNotice('');
     setProgressTotal(0); setCompletedCount(0);
     if (inputRef.current) inputRef.current.value = '';
   }
@@ -281,10 +307,18 @@ export default function App() {
         {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
           <>
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
+            <div className="queue-controls">
+              <span>{selectedIds.length} selected</span>
+              <div>
+                <button className="queue-select-all" onClick={toggleSelectAll}>{selectedIds.length === items.length ? 'CLEAR SELECTION' : 'SELECT ALL'}</button>
+                <button className="queue-remove" onClick={removeSelected} disabled={!selectedIds.length}>REMOVE SELECTED</button>
+              </div>
+            </div>
             <div className="gallery-wrap">
               <button className="gallery-arrow previous" onClick={()=>galleryRef.current?.scrollBy({left:-250,behavior:'smooth'})} aria-label="Scroll images left">‹</button>
               <div className="gallery" ref={galleryRef}>
-                {items.map((item,index)=><article className={'preview-card '+(index===current?'selected':'')} key={item.id} onClick={()=>setCurrent(index)}>
+                {items.map((item,index)=><article className={'preview-card '+(index===current?'selected ':'')+(selectedIds.includes(item.id)?'queue-selected':'')} key={item.id} onClick={()=>setCurrent(index)}>
+                  <button className={'queue-check '+(selectedIds.includes(item.id)?'checked':'')} onClick={e=>{e.stopPropagation();toggleSelected(item.id);}} aria-label={selectedIds.includes(item.id)?'Deselect image':'Select image'} aria-pressed={selectedIds.includes(item.id)}>{selectedIds.includes(item.id)?'✓':''}</button>
                   <button className="remove-current" onClick={e=>{e.stopPropagation();removeItem(item.id);}} aria-label="Remove image">×</button>
                   <img src={item.preview} alt={item.file.name}/>
                   <div className="preview-shade"/>
