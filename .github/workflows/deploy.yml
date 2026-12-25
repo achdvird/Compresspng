@@ -20,6 +20,15 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run build
+      - name: Ensure sitemap and robots.txt are in the Pages artifact
+        run: |
+          mkdir -p dist
+          cp public/sitemap.xml dist/sitemap.xml
+          cp public/robots.txt dist/robots.txt
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          echo "Verified sitemap.xml and robots.txt in dist/"
+          ls -l dist/sitemap.xml dist/robots.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
