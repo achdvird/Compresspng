@@ -160,3 +160,22 @@ html[data-theme="dark"] .queue-sort-label{color:#c8b8a8}html[data-theme="dark"] 
 .border-editor .border-transparent input{width:17px;height:17px;accent-color:#ff8a00}
 .border-editor small{grid-column:1/-1;color:var(--muted,#777);line-height:1.5}
 @media(max-width:600px){.border-editor{grid-template-columns:1fr}.border-editor .metadata-editor-heading,.border-editor .border-transparent,.border-editor small{grid-column:1}}
+
+
+/* DPI metadata editor */
+.dpi-editor{max-width:650px;margin:0 auto 22px;padding:18px;border:1px solid #f0dfce;border-radius:14px;background:#fffaf5;display:grid;gap:13px}
+.dpi-editor .metadata-editor-heading{display:grid;gap:5px}
+.dpi-editor .metadata-editor-heading strong{font-size:16px;color:#44382e}
+.dpi-editor .metadata-editor-heading span,.dpi-editor small{font-size:11px;color:#8a7868;line-height:1.5}
+.dpi-editor label{display:grid;gap:7px;font-size:12px;font-weight:800;color:#77695d}
+.dpi-editor input,.dpi-editor select{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #e4d5c7;border-radius:8px;background:#fff;color:#292d35;font:inherit;font-size:14px}
+.dpi-size{display:grid;gap:6px;padding:13px;border-radius:9px;background:#fff0df;color:#44382e}
+.dpi-size strong{font-size:12px}.dpi-size span{font-size:13px;font-weight:700}
+.dpi-editor>button{border:0;border-radius:8px;padding:12px;background:var(--dark-orange);color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.dpi-editor>button:disabled{opacity:.45;cursor:not-allowed}
+:root[data-theme="dark"] .dpi-editor{background:#242831;border-color:#3a3e49}
+:root[data-theme="dark"] .dpi-editor .metadata-editor-heading strong{color:#e6e1dc}
+:root[data-theme="dark"] .dpi-editor .metadata-editor-heading span,:root[data-theme="dark"] .dpi-editor label,:root[data-theme="dark"] .dpi-editor small{color:#aaa3a0}
+:root[data-theme="dark"] .dpi-editor input,:root[data-theme="dark"] .dpi-editor select{background:#171a20;color:#f0f0f2;border-color:#464b57}
+:root[data-theme="dark"] .dpi-size{background:#30343e;color:#e6e1dc}
+@media(max-width:600px){.dpi-editor{padding:13px}}
