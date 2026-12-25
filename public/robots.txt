@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://achdvird.github.io/Compresspng/sitemap.xml
+Sitemap: https://compresspng.online/sitemap.xml

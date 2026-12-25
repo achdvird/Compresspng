@@ -705,7 +705,7 @@ export default function App() {
       <div className="seo-intro">
         <h2 id="seo-heading">Compress images online for free</h2>
         <p>Use CompressPNG as a free online image compressor for everyday image optimization. Add PNG, JPG, WebP, HEIC or HEIF images, choose a tool, and process your files in your browser without sending the image files to an upload server.</p>
-        <p><a className="seo-page-link" href="/Compresspng/background-remover/">Explore the free online background remover</a> · <a className="seo-page-link" href="/Compresspng/pdf-compressor/">Try the free PDF compressor</a></p>
+        <p><a className="seo-page-link" href="/background-remover/">Explore the free online background remover</a> · <a className="seo-page-link" href="/pdf-compressor/">Try the free PDF compressor</a></p>
       </div>
       <div className="seo-grid">
         <article>
@@ -733,17 +733,17 @@ export default function App() {
         <h2>Explore all free image tools</h2>
         <p>Open a dedicated guide for each CompressPNG tool:</p>
         <ul>
-          <li><a href="/Compresspng/image-compressor/">Free Image Compressor</a></li>
-          <li><a href="/Compresspng/image-converter/">Image Format Converter</a></li>
-          <li><a href="/Compresspng/image-resizer/">Image Resizer</a></li>
-          <li><a href="/Compresspng/exif-viewer-remover/">EXIF Viewer &amp; Remover</a></li>
-          <li><a href="/Compresspng/image-metadata-editor/">Image Metadata Editor</a></li>
-          <li><a href="/Compresspng/metadata-comparison/">Image Metadata Comparison</a></li>
-          <li><a href="/Compresspng/image-border-padding/">Image Border &amp; Padding</a></li>
-          <li><a href="/Compresspng/dpi-editor/">Image DPI Editor</a></li>
-          <li><a href="/Compresspng/image-resolution-checker/">Image Resolution Checker</a></li>
-          <li><a href="/Compresspng/background-remover/">Background Remover</a></li>
-          <li><a href="/Compresspng/pdf-compressor/">PDF Compressor</a></li>
+          <li><a href="/image-compressor/">Free Image Compressor</a></li>
+          <li><a href="/image-converter/">Image Format Converter</a></li>
+          <li><a href="/image-resizer/">Image Resizer</a></li>
+          <li><a href="/exif-viewer-remover/">EXIF Viewer &amp; Remover</a></li>
+          <li><a href="/image-metadata-editor/">Image Metadata Editor</a></li>
+          <li><a href="/metadata-comparison/">Image Metadata Comparison</a></li>
+          <li><a href="/image-border-padding/">Image Border &amp; Padding</a></li>
+          <li><a href="/dpi-editor/">Image DPI Editor</a></li>
+          <li><a href="/image-resolution-checker/">Image Resolution Checker</a></li>
+          <li><a href="/background-remover/">Background Remover</a></li>
+          <li><a href="/pdf-compressor/">PDF Compressor</a></li>
         </ul>
       </nav>
       <div className="seo-howto">
