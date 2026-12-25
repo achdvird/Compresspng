@@ -571,7 +571,7 @@ export default function App() {
 
   return <main className="shell">
     <header className="top"><a className="brand" href="#"><span className="brand-icon">C</span>Compress<span>PNG</span></a><div className="top-actions"><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={darkMode}><span aria-hidden="true">{darkMode ? '☀' : '☾'}</span><span>{darkMode ? 'LIGHT MODE' : 'DARK MODE'}</span></button><span className="privacy">🔒 Files stay on your device</span></div></header>
-    <section className="hero"><div className="eyebrow">FREE ONLINE IMAGE TOOLS</div><h1>Compress images.<br/><span>Keep quality.</span></h1><p>Convert, compress and clean image metadata — right in your browser.</p></section>
+    <section className="hero"><div className="eyebrow">FREE ONLINE IMAGE TOOLS</div><h1>Free Online Image Compressor<br/><span>PNG, JPG &amp; WebP</span></h1><p>Compress, resize and convert images in your browser. Your files stay on your device.</p></section>
     <section className="workspace">
       <nav className="tabs workspace-tabs">
         <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
@@ -694,6 +694,66 @@ export default function App() {
       </div> : <div className="exif-box"><strong>EXIF metadata {Object.keys(selected.metadata).length ? 'found' : 'not found'}</strong>{Object.keys(selected.metadata).length ? Object.entries(selected.metadata).map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>) : <p>No readable EXIF camera metadata found in this image.</p>}</div>}
       <p className="privacy-note">🔒 Processing happens in your browser — your files never leave your device.</p>
     </section>}
+    <section className="seo-content" aria-labelledby="seo-heading">
+      <div className="seo-intro">
+        <h2 id="seo-heading">Compress images online for free</h2>
+        <p>Use CompressPNG as a free online image compressor for everyday image optimization. Add PNG, JPG, WebP, HEIC or HEIF images, choose a tool, and process your files in your browser without sending the image files to an upload server.</p>
+      </div>
+      <div className="seo-grid">
+        <article>
+          <h3>Compress PNG, JPG and WebP images</h3>
+          <p>Reduce image file sizes for websites, sharing and storage. The amount of compression depends on the original image, its format and the output settings. Check the before-and-after preview and file sizes before saving.</p>
+        </article>
+        <article>
+          <h3>Convert and resize images</h3>
+          <p>Convert images between PNG, JPG and WebP, or resize an image while keeping its proportions. Batch tools let you process multiple images in one session and download the finished files together.</p>
+        </article>
+        <article>
+          <h3>Keep image processing on your device</h3>
+          <p>Image compression, conversion and editing run in your browser. Your selected image files are not uploaded to a processing server. This helps you work with personal photos and website assets while keeping the originals on your device.</p>
+        </article>
+        <article>
+          <h3>Inspect and manage image metadata</h3>
+          <p>Use the EXIF viewer to check readable camera details, remove EXIF data, compare metadata, or edit supported image metadata. Metadata availability depends on the image format and the information stored in the original file.</p>
+        </article>
+      </div>
+      <div className="seo-howto">
+        <h2>How to compress an image</h2>
+        <ol>
+          <li>Select one or more images from your device, or drag them into the tool.</li>
+          <li>Choose Compressor to reduce file size, or select Converter, Resize or another image tool.</li>
+          <li>Review the processed preview and compare the original and output file sizes.</li>
+          <li>Save an individual image or download all completed images together.</li>
+        </ol>
+      </div>
+      <div className="seo-faq">
+        <h2>Frequently asked questions</h2>
+        <article>
+          <h3>Is CompressPNG free to use?</h3>
+          <p>Yes. The image tools are free to use, with no account or subscription required.</p>
+        </article>
+        <article>
+          <h3>Are my images uploaded to a server?</h3>
+          <p>No. Image files are processed locally in your browser and are not uploaded to a processing server.</p>
+        </article>
+        <article>
+          <h3>Which image formats are supported?</h3>
+          <p>You can open PNG, JPG, WebP, HEIC and HEIF images. Available output formats include PNG, JPG and WebP, depending on the selected tool and your browser.</p>
+        </article>
+        <article>
+          <h3>Will compression always make an image smaller?</h3>
+          <p>Not always. Results depend on the source image and output format. Some already-optimized images may show little improvement or may become larger, so check the size comparison before downloading.</p>
+        </article>
+        <article>
+          <h3>Can I process multiple images at once?</h3>
+          <p>Yes. Add multiple images to the queue, process them with the selected tool, and use Save All to download the completed files together.</p>
+        </article>
+        <article>
+          <h3>Does resizing change the original file?</h3>
+          <p>No. The tool creates a processed copy for download. Your original image remains unchanged on your device.</p>
+        </article>
+      </div>
+    </section>
     {zoomItemId && items.some(item=>item.id===zoomItemId) && <div className="zoom-modal" role="dialog" aria-modal="true" aria-label="Image zoom preview" onClick={()=>setZoomItemId(null)}>
       <div className="zoom-dialog" onClick={e=>e.stopPropagation()}>
         <div className="zoom-top"><strong>{items.find(item=>item.id===zoomItemId)?.file.name}</strong><button onClick={()=>setZoomItemId(null)} aria-label="Close image preview">×</button></div>
