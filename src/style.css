@@ -179,3 +179,25 @@ html[data-theme="dark"] .queue-sort-label{color:#c8b8a8}html[data-theme="dark"] 
 :root[data-theme="dark"] .dpi-editor input,:root[data-theme="dark"] .dpi-editor select{background:#171a20;color:#f0f0f2;border-color:#464b57}
 :root[data-theme="dark"] .dpi-size{background:#30343e;color:#e6e1dc}
 @media(max-width:600px){.dpi-editor{padding:13px}}
+
+
+/* Original vs processed metadata comparison */
+.metadata-compare{max-width:900px;margin:0 auto 22px;padding:18px;border:1px solid #f0dfce;border-radius:14px;background:#fffaf5;display:grid;gap:13px}
+.metadata-compare .metadata-editor-heading{display:grid;gap:5px}
+.metadata-compare .metadata-editor-heading strong{font-size:16px;color:#44382e}
+.metadata-compare .metadata-editor-heading span,.metadata-compare small,.metadata-compare-empty{font-size:11px;color:#8a7868;line-height:1.5}
+.metadata-compare>button{border:0;border-radius:8px;padding:12px;background:var(--dark-orange);color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.metadata-compare>button:disabled{opacity:.5;cursor:wait}
+.metadata-compare-table{display:grid;overflow-x:auto;border:1px solid #eadbcb;border-radius:9px}
+.metadata-compare-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(120px,1.3fr) minmax(120px,1.3fr) 85px;gap:10px;align-items:start;padding:10px 12px;border-bottom:1px solid #eee1d5;font-size:11px;min-width:520px}
+.metadata-compare-row:last-child{border-bottom:0}
+.metadata-compare-row strong{color:#44382e;overflow-wrap:anywhere}
+.metadata-compare-row span{color:#66584b;overflow-wrap:anywhere}
+.metadata-compare-head{background:#fff0df}
+.metadata-changed{color:#a34d00}.metadata-same{color:#27834a}
+:root[data-theme="dark"] .metadata-compare{background:#242831;border-color:#3a3e49}
+:root[data-theme="dark"] .metadata-compare .metadata-editor-heading strong,:root[data-theme="dark"] .metadata-compare-row strong{color:#e6e1dc}
+:root[data-theme="dark"] .metadata-compare .metadata-editor-heading span,:root[data-theme="dark"] .metadata-compare small,:root[data-theme="dark"] .metadata-compare-empty,:root[data-theme="dark"] .metadata-compare-row span{color:#aaa3a0}
+:root[data-theme="dark"] .metadata-compare-row{border-color:#3a3e49}
+:root[data-theme="dark"] .metadata-compare-head{background:#30343e}
+@media(max-width:600px){.metadata-compare{padding:13px}}
