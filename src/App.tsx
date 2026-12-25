@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 type Meta = Record<string, string>;
-type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; outputName?: string; metadata: Meta; width: number; height: number };
+type Item = { id: string; file: File; preview: string; result?: string; resultBlob?: Blob; outputSize?: number; outputName?: string; metadata: Meta; width: number; height: number };
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
 
@@ -231,7 +231,7 @@ export default function App() {
     setItems(prev => prev.map(x => {
       if (x.id !== item.id) return x;
       if (x.result) URL.revokeObjectURL(x.result);
-      return { ...x, result: url, outputSize: blob.size };
+      return { ...x, result: url, resultBlob: blob, outputSize: blob.size };
     }));
   }
 
@@ -265,6 +265,23 @@ export default function App() {
     a.href = item.result;
     a.download = outputFilename(item);
     document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  async function shareItem(item: Item) {
+    if (!item.resultBlob) return;
+    const file = new File([item.resultBlob], outputFilename(item), { type: item.resultBlob.type });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      try {
+        await navigator.share({ files: [file], title: outputFilename(item) });
+        setNotice('Share menu opened for ' + outputFilename(item) + '.');
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setNotice('Could not share this image. You can use SAVE instead.');
+      }
+    } else {
+      setNotice('File sharing is not supported by this browser. The image was downloaded instead.');
+      saveItem(item);
+    }
   }
 
   async function saveAll() {
@@ -352,7 +369,7 @@ export default function App() {
                     <span>{extension(item.file.type).toUpperCase()} · {formatBytes(item.file.size)}</span>
                   </div>
                   {processingId === item.id && <div className="image-loading"><span className="loading-spinner"/><strong>COMPRESSING</strong></div>}
-                  {item.result && <><button className="card-save" onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button><span className="ready-label">DONE</span></>}
+                  {item.result && <><button className="card-save" onClick={e=>{e.stopPropagation();saveItem(item);}}>↓ &nbsp; SAVE</button><button className="card-share" onClick={e=>{e.stopPropagation();void shareItem(item);}}>↗ &nbsp; SHARE</button><span className="ready-label">DONE</span></>}
                 </article>)}
               </div>
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
