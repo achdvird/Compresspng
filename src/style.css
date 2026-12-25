@@ -253,3 +253,22 @@ html[data-theme="dark"] .queue-sort-label{color:#c8b8a8}html[data-theme="dark"] 
 :root[data-theme="dark"] .background-sample-wrap{background-color:#30343e;border-color:#555b68}
 :root[data-theme="dark"] .background-controls input[type=color]{background:#171a20;border-color:#464b57}
 @media(max-width:600px){.background-remover{padding:13px}.background-controls{grid-template-columns:1fr}}
+
+
+/* Helpful homepage copy for on-page SEO */
+.seo-content{margin:0 auto 48px;padding:34px 32px 38px;border:1px solid #eee;border-radius:20px;background:#fff;box-shadow:0 8px 28px #25334b08;color:#343943}
+.seo-content h2{margin:0 0 13px;color:#20242b;font-size:clamp(21px,3vw,28px);line-height:1.25;letter-spacing:-.5px}
+.seo-content h3{margin:0 0 8px;color:#30343b;font-size:16px;line-height:1.4}
+.seo-content p,.seo-content li{color:#696f78;font-size:14px;line-height:1.75}
+.seo-intro{max-width:800px;margin:0 auto 28px;text-align:center}
+.seo-intro p{margin:0}
+.seo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 26px}
+.seo-grid article,.seo-faq article{padding:16px 0;border-top:1px solid #eee}
+.seo-grid p,.seo-faq p{margin:0}
+.seo-howto{margin:26px 0 0;padding:22px 24px;border-radius:14px;background:#fff8ef}
+.seo-howto ol{margin:0;padding-left:22px}
+.seo-howto li{padding:3px 0}
+.seo-faq{margin-top:30px}
+.seo-faq h2{margin-bottom:8px}
+.seo-faq article{padding:13px 0}
+@media(max-width:650px){.seo-content{padding:24px 17px 28px;margin-bottom:32px;border-radius:16px}.seo-grid{grid-template-columns:1fr;gap:4px}.seo-grid article{padding:14px 0}.seo-content p,.seo-content li{font-size:13px}.seo-howto{padding:18px 16px}}
