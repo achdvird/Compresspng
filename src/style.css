@@ -122,3 +122,26 @@ html[data-theme="dark"] .queue-sort-label{color:#c8b8a8}html[data-theme="dark"] 
 .format-control>small{display:block;margin-top:8px;color:#958575;font-size:11px;text-align:center}
 :root[data-theme="dark"] .format-control>small{color:#aaa3a0}
 @media(max-width:600px){.conversion-presets{gap:6px}.conversion-presets button{flex:1;min-width:95px;padding:10px 8px;font-size:9px}}
+
+
+/* Batch image renaming */
+.batch-rename{max-width:560px;margin:0 auto 18px;padding:15px 17px;border:1px solid #f0dfce;border-radius:12px;background:#fffaf5}
+.batch-rename-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.batch-rename-heading strong,.batch-rename-preview>strong{font-size:13px;color:#44382e}
+.batch-rename-heading span{font-size:11px;color:#8a7868}
+.batch-rename>label{display:block;margin-bottom:7px;color:#77695d;font-size:11px;font-weight:800}
+.batch-rename-input{display:flex;gap:8px}
+.batch-rename-input input{flex:1;min-width:0;padding:11px 12px;border:1px solid #e4d5c7;border-radius:8px;background:#fff;color:#292d35;font:inherit;font-size:14px}
+.batch-rename-input button{border:0;border-radius:8px;padding:10px 13px;background:var(--dark-orange);color:#fff;font-size:10px;font-weight:800;letter-spacing:.4px;cursor:pointer}
+.batch-rename-input button:disabled{opacity:.45;cursor:not-allowed}
+.batch-rename-preview{display:flex;flex-direction:column;gap:6px;margin-top:13px;padding:10px 12px;border-radius:8px;background:#fff3e6}
+.batch-rename-preview>span{overflow-wrap:anywhere;color:#66584b;font-size:11px}
+.batch-rename-preview>small,.batch-rename>small{color:#968577;font-size:10px}
+.batch-rename>small{display:block;margin-top:9px;line-height:1.45}
+:root[data-theme="dark"] .batch-rename{background:#242831;border-color:#3a3e49}
+:root[data-theme="dark"] .batch-rename-heading strong,:root[data-theme="dark"] .batch-rename-preview>strong{color:#e6e1dc}
+:root[data-theme="dark"] .batch-rename-heading span,:root[data-theme="dark"] .batch-rename>label,:root[data-theme="dark"] .batch-rename>small{color:#aaa3a0}
+:root[data-theme="dark"] .batch-rename-input input{background:#171a20;color:#f0f0f2;border-color:#464b57}
+:root[data-theme="dark"] .batch-rename-preview{background:#30343e}
+:root[data-theme="dark"] .batch-rename-preview>span,:root[data-theme="dark"] .batch-rename-preview>small{color:#c2b5a9}
+@media(max-width:600px){.batch-rename{padding:13px}.batch-rename-heading{align-items:flex-start;flex-direction:column;gap:4px}.batch-rename-input{flex-direction:column}.batch-rename-input button{width:100%;padding:12px}}
