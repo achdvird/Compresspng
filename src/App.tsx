@@ -19,6 +19,7 @@ async function decodeHeic(file: File): Promise<Blob> {
   return Array.isArray(converted) ? converted[0] : converted;
 }
 const isHeicFile = (file: File) => ['image/heic','image/heif','image/heic-sequence','image/heif-sequence'].includes(file.type.toLowerCase()) || /\\.(heic|heif)$/i.test(file.name);
+type MetadataComparisonRow = { label: string; original: string; processed: string; changed: boolean };
 type Item = { id: string; file: File; sourceBlob?: Blob; preview: string; result?: string; outputSize?: number; outputName?: string; fingerprint?: string; metadata: Meta; width: number; height: number };
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
@@ -174,7 +175,7 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [targetDpi, setTargetDpi] = useState('300');
@@ -200,6 +201,8 @@ export default function App() {
   });
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
+  const [metadataComparison, setMetadataComparison] = useState<MetadataComparisonRow[]>([]);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<Item[]>([]);
   const galleryRef = useRef<HTMLDivElement>(null);
@@ -399,6 +402,37 @@ export default function App() {
     return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
   }
 
+  async function compareMetadata() {
+    if (!selected?.result || comparisonLoading) return;
+    setComparisonLoading(true); setNotice('');
+    try {
+      const originalBlob = selected.sourceBlob || selected.file;
+      const processedResponse = await fetch(selected.result);
+      const processedBlob = await processedResponse.blob();
+      const [originalImage, processedImage] = await Promise.all([
+        createImageBitmap(originalBlob), createImageBitmap(processedBlob)
+      ]);
+      const originalExif = readExif(await originalBlob.arrayBuffer());
+      const processedExif = readExif(await processedBlob.arrayBuffer());
+      const rows: MetadataComparisonRow[] = [
+        { label: 'File size', original: formatBytes(originalBlob.size), processed: formatBytes(processedBlob.size), changed: originalBlob.size !== processedBlob.size },
+        { label: 'Format', original: originalBlob.type || selected.file.type || 'Unknown', processed: processedBlob.type || 'Unknown', changed: originalBlob.type !== processedBlob.type },
+        { label: 'Dimensions', original: originalImage.width + ' × ' + originalImage.height, processed: processedImage.width + ' × ' + processedImage.height, changed: originalImage.width !== processedImage.width || originalImage.height !== processedImage.height }
+      ];
+      originalImage.close(); processedImage.close();
+      const keys = Array.from(new Set([...Object.keys(originalExif), ...Object.keys(processedExif)])).sort();
+      for (const key of keys) {
+        const before = originalExif[key] || 'Not present';
+        const after = processedExif[key] || 'Not present';
+        rows.push({ label: key, original: before, processed: after, changed: before !== after });
+      }
+      setMetadataComparison(rows);
+      setNotice('Compared original and processed metadata. ' + rows.filter(row => row.changed).length + ' difference(s) found.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not compare image metadata.');
+    } finally { setComparisonLoading(false); }
+  }
+
   async function processSelectedImage() {
     if (!selected || busy) return;
     setBusy(true); setNotice(''); setProcessingId(selected.id); setProgressTotal(1); setCompletedCount(0);
@@ -466,6 +500,7 @@ export default function App() {
         <button className={tab==='metadata'?'active':''} onClick={()=>{setTab('metadata');setNotice('');}}>Metadata</button>
         <button className={tab==='border'?'active':''} onClick={()=>{setTab('border');setNotice('');}}>Border &amp; Padding</button>
         <button className={tab==='dpi'?'active':''} onClick={()=>{setTab('dpi');setNotice('');}}>DPI Editor</button>
+        <button className={tab==='compare'?'active':''} onClick={()=>{setTab('compare');setNotice('');setMetadataComparison([]);}}>Metadata Compare</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -520,7 +555,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy || (tab==='compare' && !selected?.result)} onClick={()=>tab==='compare'?compareMetadata():processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='compare'?'COMPARE METADATA':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
@@ -542,7 +577,7 @@ export default function App() {
         <small>Applying this updates the output names for all images; original files are unchanged.</small>
       </div>
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' || tab === 'dpi' || tab === 'border' || tab === 'metadata' ? (selected.sourceBlob?.type || selected.file.type) : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
-      {tab === 'dpi' ? <div className="dpi-editor"><div className="metadata-editor-heading"><strong>Print resolution</strong><span>Set DPI metadata without changing the image's pixel dimensions</span></div><label>Target resolution<select value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}><option value="72">72 DPI — screen / draft</option><option value="150">150 DPI — standard print</option><option value="300">300 DPI — high-quality print</option><option value="600">600 DPI — fine detail</option><option value="1200">1200 DPI — specialized print</option></select></label><label>Custom DPI<input type="number" min="1" max="65535" value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}/></label><div className="dpi-size"><strong>Estimated print size at {Math.max(1,Number(targetDpi)||300)} DPI</strong><span>{(selected.width/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height/Math.max(1,Number(targetDpi)||300)).toFixed(2)} inches</span><span>{(selected.width*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} cm</span></div><button type="button" disabled={busy||!items.length||!Number.isFinite(Number(targetDpi))||Number(targetDpi)<1||Number(targetDpi)>65535} onClick={()=>processSelectedImage()}>APPLY DPI TO SELECTED IMAGE</button><small>Use SET DPI above to apply this setting to every image. PNG and JPEG are supported. Original pixel dimensions are preserved; only resolution metadata changes.</small></div> : tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
+      {tab === 'compare' ? <div className="metadata-compare"><div className="metadata-editor-heading"><strong>Original vs processed metadata</strong><span>Compare file properties and readable EXIF fields. Process an image first, then run the comparison.</span></div>{!selected.result ? <p className="metadata-compare-empty">No processed copy yet. Use Compressor, Converter, Resize, or another processing tool first.</p> : <><button type="button" disabled={comparisonLoading} onClick={compareMetadata}>{comparisonLoading?'COMPARING…':'COMPARE ORIGINAL & PROCESSED'}</button>{metadataComparison.length>0 && <div className="metadata-compare-table"><div className="metadata-compare-row metadata-compare-head"><strong>Property</strong><strong>Original</strong><strong>Processed</strong><strong>Change</strong></div>{metadataComparison.map((row,index)=><div className="metadata-compare-row" key={row.label+index}><strong>{row.label}</strong><span>{row.original}</span><span>{row.processed}</span><b className={row.changed?'metadata-changed':'metadata-same'}>{row.changed?'Changed':'Same'}</b></div>)}</div>}<small>Comparison is performed locally. EXIF fields are shown when readable; other metadata formats may not be exposed by the browser.</small></>}</div> : tab === 'dpi' ? <div className="dpi-editor"><div className="metadata-editor-heading"><strong>Print resolution</strong><span>Set DPI metadata without changing the image's pixel dimensions</span></div><label>Target resolution<select value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}><option value="72">72 DPI — screen / draft</option><option value="150">150 DPI — standard print</option><option value="300">300 DPI — high-quality print</option><option value="600">600 DPI — fine detail</option><option value="1200">1200 DPI — specialized print</option></select></label><label>Custom DPI<input type="number" min="1" max="65535" value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}/></label><div className="dpi-size"><strong>Estimated print size at {Math.max(1,Number(targetDpi)||300)} DPI</strong><span>{(selected.width/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height/Math.max(1,Number(targetDpi)||300)).toFixed(2)} inches</span><span>{(selected.width*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} cm</span></div><button type="button" disabled={busy||!items.length||!Number.isFinite(Number(targetDpi))||Number(targetDpi)<1||Number(targetDpi)>65535} onClick={()=>processSelectedImage()}>APPLY DPI TO SELECTED IMAGE</button><small>Use SET DPI above to apply this setting to every image. PNG and JPEG are supported. Original pixel dimensions are preserved; only resolution metadata changes.</small></div> : tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="conversion-presets" aria-label="One-click batch conversion presets"><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/png')}>CONVERT ALL TO PNG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/jpeg')}>CONVERT ALL TO JPG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/webp')}>CONVERT ALL TO WEBP</button></div><small>Choose a preset to convert every image in your queue immediately.</small></div>}
         <div className="size-comparison">
