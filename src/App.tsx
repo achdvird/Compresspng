@@ -100,6 +100,7 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [sortOrder, setSortOrder] = useState('name-asc');
+  const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
@@ -294,6 +295,18 @@ export default function App() {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
   }
 
+  function applyBatchRename() {
+    const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
+    setItems(prev => prev.map((item, index) => ({ ...item, outputName: prefix + (index + 1) })));
+    setNotice('Renamed ' + items.length + ' image(s). Numbering starts at 1.');
+  }
+
+  const batchPreviewName = (item: Item, index: number) => {
+    const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
+    const suffix = tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed';
+    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
+  }
+
   function saveItem(item: Item) {
     if (!item.result) return;
     const a = document.createElement('a');
@@ -418,6 +431,13 @@ export default function App() {
     </section>
     {selected && <section className="details-panel">
       <div className="details-title"><h2>{selected.file.name}</h2><span>{extension(selected.file.type).toUpperCase()} · {selected.file.type.split('/')[1]?.toUpperCase()}</span></div>
+      <div className="batch-rename">
+        <div className="batch-rename-heading"><strong>Batch image renaming</strong><span>Numbered from 1, 2, 3…</span></div>
+        <label htmlFor="batch-prefix">Filename prefix</label>
+        <div className="batch-rename-input"><input id="batch-prefix" type="text" value={batchPrefix} onChange={e=>setBatchPrefix(e.target.value)} placeholder="e.g. vacation-"/><button type="button" disabled={busy || !items.length} onClick={applyBatchRename}>APPLY TO ALL</button></div>
+        <div className="batch-rename-preview"><strong>Preview filenames</strong>{items.slice(0,5).map((item,index)=><span key={item.id}>{batchPreviewName(item,index)}</span>)}{items.length>5 && <small>and {items.length-5} more…</small>}</div>
+        <small>Applying this updates the output names for all images; original files are unchanged.</small>
+      </div>
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' ? selected.file.type : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
       {tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
