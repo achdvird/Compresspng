@@ -90,6 +90,37 @@ function embedEditableMetadata(blob: Blob, fields: Meta): Promise<Blob> {
   });
 }
 
+function embedDpiMetadata(blob: Blob, dpi: number): Promise<Blob> {
+  const safeDpi = Math.max(1, Math.min(65535, Math.round(dpi)));
+  return blob.arrayBuffer().then(buffer => {
+    const data = new Uint8Array(buffer);
+    if (blob.type === 'image/jpeg' && data[0] === 255 && data[1] === 216) {
+      let offset = 2, jfifStart = -1;
+      while (offset + 4 <= data.length && data[offset] === 255) {
+        const marker=data[offset+1], length=(data[offset+2]<<8)|data[offset+3];
+        if(length<2||offset+2+length>data.length)break;
+        if(marker===224&&length>=16&&String.fromCharCode(...data.slice(offset+4,offset+9))==='JFIF\\0'){jfifStart=offset;break;}
+        if(marker===218||marker===217)break;
+        offset+=2+length;
+      }
+      if(jfifStart>=0){const out=data.slice();out[jfifStart+11]=1;out[jfifStart+12]=(safeDpi>>8)&255;out[jfifStart+13]=safeDpi&255;out[jfifStart+14]=(safeDpi>>8)&255;out[jfifStart+15]=safeDpi&255;return new Blob([out],{type:'image/jpeg'});}
+      const segment=new Uint8Array([255,224,0,16,74,70,73,70,0,1,2,1,(safeDpi>>8)&255,safeDpi&255,(safeDpi>>8)&255,safeDpi&255,0,0]);
+      const out=new Uint8Array(data.length+segment.length);out.set(data.slice(0,2));out.set(segment,2);out.set(data.slice(2),20);return new Blob([out],{type:'image/jpeg'});
+    }
+    if(blob.type==='image/png'&&data.length>=33&&data[0]===137&&data[1]===80){
+      const ppm=Math.round(safeDpi/0.0254),payload=new Uint8Array(9),pv=new DataView(payload.buffer);pv.setUint32(0,ppm);pv.setUint32(4,ppm);payload[8]=1;
+      const type=new TextEncoder().encode('pHYs'),crcInput=new Uint8Array(13);crcInput.set(type);crcInput.set(payload,4);
+      const chunk=new Uint8Array(21),cv=new DataView(chunk.buffer);cv.setUint32(0,9);chunk.set(type,4);chunk.set(payload,8);cv.setUint32(17,crc32(crcInput));
+      let pos=8,insertAt=-1,existingAt=-1,existingLength=0;
+      while(pos+12<=data.length){const len=new DataView(data.buffer,data.byteOffset+pos,data.length-pos).getUint32(0);if(pos+12+len>data.length)break;const name=String.fromCharCode(...data.slice(pos+4,pos+8));if(name==='pHYs'){existingAt=pos;existingLength=len+12;break;}if(name==='IDAT'){insertAt=pos;break;}pos+=len+12;}
+      if(existingAt>=0){const out=new Uint8Array(data.length-existingLength+chunk.length);out.set(data.slice(0,existingAt));out.set(chunk,existingAt);out.set(data.slice(existingAt+existingLength),existingAt+chunk.length);return new Blob([out],{type:'image/png'});}
+      if(insertAt<0)throw new Error('Could not locate PNG image data to write resolution metadata.');
+      const out=new Uint8Array(data.length+chunk.length);out.set(data.slice(0,insertAt));out.set(chunk,insertAt);out.set(data.slice(insertAt),insertAt+chunk.length);return new Blob([out],{type:'image/png'});
+    }
+    throw new Error('DPI metadata editing supports PNG and JPEG outputs. Choose a PNG or JPEG image.');
+  });
+}
+
 function crc32(data: Uint8Array) {
   let crc = 0xffffffff;
   for (const byte of data) {
@@ -143,9 +174,10 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
+  const [targetDpi, setTargetDpi] = useState('300');
   const [borderPadding, setBorderPadding] = useState('24');
   const [borderWidth, setBorderWidth] = useState('4');
   const [borderColor, setBorderColor] = useState('#ff8a00');
@@ -303,7 +335,7 @@ export default function App() {
     canvas.height = baseHeight + (pad + stroke) * 2;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
+    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
     if (mime === 'image/jpeg' || (tab === 'border' && !transparentBackground)) { ctx.fillStyle = tab === 'border' ? backgroundColor : '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     const offset = pad + stroke;
     ctx.drawImage(image, offset, offset, baseWidth, baseHeight);
@@ -319,6 +351,7 @@ export default function App() {
       blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, 0.82));
     }
     if (tab === 'metadata') blob = await embedEditableMetadata(blob, editableMetadata);
+    if (tab === 'dpi') blob = await embedDpiMetadata(blob, Number(targetDpi) || 300);
     if (blob.type !== mime) throw new Error('Your browser does not support ' + extension(mime).toUpperCase() + ' output.');
     const url = URL.createObjectURL(blob);
     setItems(prev => prev.map(x => {
@@ -343,12 +376,12 @@ export default function App() {
         done++;
         setCompletedCount(done);
       }
-      setNotice(activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'border' ? 'Border and padding applied to ' + done + ' image(s).' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(activeTab === 'dpi' ? 'Resolution metadata set to ' + (Number(targetDpi) || 300) + ' DPI for ' + done + ' image(s). Pixel dimensions were preserved.' : activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'border' ? 'Border and padding applied to ' + done + ' image(s).' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
 
-  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : format);
+  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
 
   function renameItem(id: string, value: string) {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
@@ -362,8 +395,16 @@ export default function App() {
 
   const batchPreviewName = (item: Item, index: number) => {
     const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
-    const suffix = tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
-    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : format);
+    const suffix = tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
+    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
+  }
+
+  async function processSelectedImage() {
+    if (!selected || busy) return;
+    setBusy(true); setNotice(''); setProcessingId(selected.id); setProgressTotal(1); setCompletedCount(0);
+    try { await processOne(selected); setCompletedCount(1); setNotice('DPI metadata set to ' + (Number(targetDpi) || 300) + ' DPI. Pixel dimensions were preserved.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Could not update DPI metadata.'); }
+    finally { setProcessingId(null); setBusy(false); }
   }
 
   function saveItem(item: Item) {
@@ -424,6 +465,7 @@ export default function App() {
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
         <button className={tab==='metadata'?'active':''} onClick={()=>{setTab('metadata');setNotice('');}}>Metadata</button>
         <button className={tab==='border'?'active':''} onClick={()=>{setTab('border');setNotice('');}}>Border &amp; Padding</button>
+        <button className={tab==='dpi'?'active':''} onClick={()=>{setTab('dpi');setNotice('');}}>DPI Editor</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -478,7 +520,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
@@ -499,8 +541,8 @@ export default function App() {
         <div className="batch-rename-preview"><strong>Preview filenames</strong>{items.slice(0,5).map((item,index)=><span key={item.id}>{batchPreviewName(item,index)}</span>)}{items.length>5 && <small>and {items.length-5} more…</small>}</div>
         <small>Applying this updates the output names for all images; original files are unchanged.</small>
       </div>
-      <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' ? selected.file.type : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
-      {tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
+      <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' || tab === 'dpi' || tab === 'border' || tab === 'metadata' ? (selected.sourceBlob?.type || selected.file.type) : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
+      {tab === 'dpi' ? <div className="dpi-editor"><div className="metadata-editor-heading"><strong>Print resolution</strong><span>Set DPI metadata without changing the image's pixel dimensions</span></div><label>Target resolution<select value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}><option value="72">72 DPI — screen / draft</option><option value="150">150 DPI — standard print</option><option value="300">300 DPI — high-quality print</option><option value="600">600 DPI — fine detail</option><option value="1200">1200 DPI — specialized print</option></select></label><label>Custom DPI<input type="number" min="1" max="65535" value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}/></label><div className="dpi-size"><strong>Estimated print size at {Math.max(1,Number(targetDpi)||300)} DPI</strong><span>{(selected.width/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height/Math.max(1,Number(targetDpi)||300)).toFixed(2)} inches</span><span>{(selected.width*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} cm</span></div><button type="button" disabled={busy||!items.length||!Number.isFinite(Number(targetDpi))||Number(targetDpi)<1||Number(targetDpi)>65535} onClick={()=>processSelectedImage()}>APPLY DPI TO SELECTED IMAGE</button><small>Use SET DPI above to apply this setting to every image. PNG and JPEG are supported. Original pixel dimensions are preserved; only resolution metadata changes.</small></div> : tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="conversion-presets" aria-label="One-click batch conversion presets"><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/png')}>CONVERT ALL TO PNG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/jpeg')}>CONVERT ALL TO JPG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/webp')}>CONVERT ALL TO WEBP</button></div><small>Choose a preset to convert every image in your queue immediately.</small></div>}
         <div className="size-comparison">
