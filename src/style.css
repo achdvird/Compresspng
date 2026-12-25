@@ -107,3 +107,8 @@
 
 /* Duplicate image detection notice */
 .status-message{max-width:680px;margin-left:auto;margin-right:auto;padding:0 12px;line-height:1.5}
+
+/* Image queue sorting */
+.queue-sort-label{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:800;letter-spacing:.5px;color:#77695d}.queue-sort{max-width:190px;padding:8px 10px;border:1px solid #ead8c7;border-radius:7px;background:#fff;color:#292d35;font:600 11px 'DM Sans',Arial,sans-serif;min-width:0}.queue-sort:focus{outline:2px solid var(--orange);outline-offset:2px}
+html[data-theme="dark"] .queue-sort-label{color:#c8b8a8}html[data-theme="dark"] .queue-sort{background:#252a33;color:#f1f3f6;border-color:#454c58}
+@media(max-width:600px){.queue-controls{flex-wrap:wrap}.queue-sort-label{order:3;width:100%;justify-content:space-between}.queue-sort{flex:1;max-width:none}.queue-controls>div{margin-left:auto}}
