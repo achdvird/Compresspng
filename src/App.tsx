@@ -213,6 +213,9 @@ export default function App() {
   itemsRef.current = items;
   useEffect(() => () => { itemsRef.current.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); }); }, []);
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tool') === 'background') setTab('background');
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     try { localStorage.setItem('compresspng-theme', darkMode ? 'dark' : 'light'); } catch { /* Theme still works for this visit. */ }
   }, [darkMode]);
@@ -698,6 +701,7 @@ export default function App() {
       <div className="seo-intro">
         <h2 id="seo-heading">Compress images online for free</h2>
         <p>Use CompressPNG as a free online image compressor for everyday image optimization. Add PNG, JPG, WebP, HEIC or HEIF images, choose a tool, and process your files in your browser without sending the image files to an upload server.</p>
+        <p><a className="seo-page-link" href="/Compresspng/background-remover/">Explore the free online background remover</a></p>
       </div>
       <div className="seo-grid">
         <article>
