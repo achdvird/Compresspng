@@ -67,6 +67,29 @@ function readExif(buffer: ArrayBuffer): Meta {
 }
 
 
+function embedEditableMetadata(blob: Blob, fields: Meta): Promise<Blob> {
+  return blob.arrayBuffer().then(buffer => {
+    const data = new Uint8Array(buffer), enc = new TextEncoder();
+    const clean = Object.fromEntries(Object.entries(fields).map(([k,v]) => [k, v.trim()]).filter(([,v]) => v));
+    if (!Object.keys(clean).length) return blob;
+    const esc = (v: string) => v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&apos;');
+    const xmp = enc.encode('<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpRights="http://www.adobe.com/xap/1.0/rights/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">'+esc(clean.title||'')+'</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>'+esc(clean.author||'')+'</rdf:li></rdf:Seq></dc:creator><dc:description><rdf:Alt><rdf:li xml:lang="x-default">'+esc(clean.description||'')+'</rdf:li></rdf:Alt></dc:description><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">'+esc(clean.copyright||'')+'</rdf:li></rdf:Alt></dc:rights><xmpRights:Marked>true</xmpRights:Marked></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>');
+    if (blob.type === 'image/jpeg' && data[0] === 255 && data[1] === 216) {
+      const header = enc.encode('http://ns.adobe.com/xap/1.0/\0'), payload = new Uint8Array(header.length+xmp.length); payload.set(header); payload.set(xmp,header.length);
+      if (payload.length+2 > 65535) throw new Error('Metadata is too large.');
+      const segment = new Uint8Array(payload.length+4); segment[0]=255; segment[1]=225; new DataView(segment.buffer).setUint16(2,payload.length+2); segment.set(payload,4);
+      return new Blob([data.slice(0,2),segment,data.slice(2)],{type:'image/jpeg'});
+    }
+    if (blob.type === 'image/png' && data.length>8 && data[0]===137 && data[1]===80) {
+      const keyword=enc.encode('XML:com.adobe.xmp'), text=new Uint8Array(keyword.length+2+xmp.length); text.set(keyword); text.set(xmp,keyword.length+2);
+      const chunk=new Uint8Array(text.length+12), view=new DataView(chunk.buffer); view.setUint32(0,text.length); chunk.set(enc.encode('iTXt'),4); chunk.set(text,8); view.setUint32(8+text.length,crc32(chunk.slice(4,8+text.length)));
+      let pos=8; while(pos+12<=data.length && enc.decode(data.slice(pos+4,pos+8))!=='IEND') pos+=12+new DataView(data.buffer,data.byteOffset+pos, data.length-pos).getUint32(0);
+      const out=new Uint8Array(data.length+chunk.length); out.set(data.slice(0,pos)); out.set(chunk,pos); out.set(data.slice(pos),pos+chunk.length); return new Blob([out],{type:'image/png'});
+    }
+    throw new Error('Metadata editing currently supports JPEG and PNG outputs. Choose JPEG or PNG for this image.');
+  });
+}
+
 function crc32(data: Uint8Array) {
   let crc = 0xffffffff;
   for (const byte of data) {
@@ -120,8 +143,9 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'>('compress');
   const [format, setFormat] = useState('image/webp');
+  const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [resizeWidth, setResizeWidth] = useState('');
   const [resizeHeight, setResizeHeight] = useState('');
   const [resizeRatio, setResizeRatio] = useState(1);
@@ -270,7 +294,7 @@ export default function App() {
     canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
+    const mime = removeOnly || tab === 'resize' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
@@ -283,6 +307,7 @@ export default function App() {
     } else {
       blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('This output format is not supported by your browser.')), mime, 0.82));
     }
+    if (tab === 'metadata') blob = await embedEditableMetadata(blob, editableMetadata);
     if (blob.type !== mime) throw new Error('Your browser does not support ' + extension(mime).toUpperCase() + ' output.');
     const url = URL.createObjectURL(blob);
     setItems(prev => prev.map(x => {
@@ -307,12 +332,12 @@ export default function App() {
         done++;
         setCompletedCount(done);
       }
-      setNotice(activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
 
-  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : format);
+  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : format);
 
   function renameItem(id: string, value: string) {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
@@ -386,6 +411,7 @@ export default function App() {
         <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
         <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
+        <button className={tab==='metadata'?'active':''} onClick={()=>{setTab('metadata');setNotice('');}}>Metadata</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -440,7 +466,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
@@ -462,7 +488,7 @@ export default function App() {
         <small>Applying this updates the output names for all images; original files are unchanged.</small>
       </div>
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' ? selected.file.type : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
-      {tab !== 'exif' ? <div className="details-content">
+      {tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="conversion-presets" aria-label="One-click batch conversion presets"><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/png')}>CONVERT ALL TO PNG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/jpeg')}>CONVERT ALL TO JPG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/webp')}>CONVERT ALL TO WEBP</button></div><small>Choose a preset to convert every image in your queue immediately.</small></div>}
         <div className="size-comparison">
