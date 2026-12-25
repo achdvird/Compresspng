@@ -99,6 +99,7 @@ async function makeZip(files: { name: string; blob: Blob }[]) {
 export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [sortOrder, setSortOrder] = useState('name-asc');
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'>('compress');
   const [format, setFormat] = useState('image/webp');
@@ -180,6 +181,21 @@ export default function App() {
 
   function toggleSelected(id: string) {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id]);
+  }
+
+  function sortQueue(order: string) {
+    const selectedId = items[current]?.id;
+    const sorted = [...items].sort((a, b) => {
+      if (order === 'name-asc') return a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' });
+      if (order === 'name-desc') return b.file.name.localeCompare(a.file.name, undefined, { numeric: true, sensitivity: 'base' });
+      if (order === 'size-desc') return b.file.size - a.file.size;
+      if (order === 'size-asc') return a.file.size - b.file.size;
+      const aPixels = a.width * a.height, bPixels = b.width * b.height;
+      return order === 'dimensions-asc' ? aPixels - bPixels : bPixels - aPixels;
+    });
+    setItems(sorted);
+    setSortOrder(order);
+    if (selectedId) setCurrent(Math.max(0, sorted.findIndex(item => item.id === selectedId)));
   }
 
   function toggleSelectAll() {
@@ -349,6 +365,16 @@ export default function App() {
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
             <div className="queue-controls">
               <span>{selectedIds.length} selected</span>
+              <label className="queue-sort-label">SORT
+                <select className="queue-sort" value={sortOrder} onChange={e=>sortQueue(e.target.value)} aria-label="Sort images">
+                  <option value="name-asc">Name: A–Z</option>
+                  <option value="name-desc">Name: Z–A</option>
+                  <option value="size-desc">File size: largest</option>
+                  <option value="size-asc">File size: smallest</option>
+                  <option value="dimensions-desc">Dimensions: largest</option>
+                  <option value="dimensions-asc">Dimensions: smallest</option>
+                </select>
+              </label>
               <div>
                 <button className="queue-select-all" onClick={toggleSelectAll}>{selectedIds.length === items.length ? 'CLEAR SELECTION' : 'SELECT ALL'}</button>
                 <button className="queue-remove" onClick={removeSelected} disabled={!selectedIds.length}>REMOVE SELECTED</button>
