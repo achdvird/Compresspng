@@ -237,7 +237,7 @@ export default function App() {
     if (inputRef.current) inputRef.current.value = '';
   }
 
-  async function processOne(item: Item, removeOnly = false) {
+  async function processOne(item: Item, removeOnly = false, mimeOverride?: string) {
     const image = await createImageBitmap(item.file);
     const canvas = document.createElement('canvas');
     const requestedWidth = Number(resizeWidth);
@@ -246,7 +246,7 @@ export default function App() {
     canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' ? item.file.type : format;
+    const mime = removeOnly || tab === 'resize' ? item.file.type : (mimeOverride || format);
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
@@ -268,8 +268,10 @@ export default function App() {
     }));
   }
 
-  async function processAll() {
+  async function processAll(targetFormat?: string) {
     if (!items.length) return;
+    const activeTab = targetFormat ? 'converter' : tab;
+    if (targetFormat) { setTab('converter'); setFormat(targetFormat); }
     setBusy(true); setNotice('');
     setProgressTotal(items.length); setCompletedCount(0);
     let done = 0;
@@ -277,11 +279,11 @@ export default function App() {
       for (const item of items) {
         setProcessingId(item.id);
         await new Promise(resolve => window.setTimeout(resolve, 80));
-        await processOne(item, tab === 'exif');
+        await processOne(item, activeTab === 'exif', targetFormat);
         done++;
         setCompletedCount(done);
       }
-      setNotice(tab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : tab === 'resize' ? done + ' image(s) resized successfully.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
@@ -419,7 +421,7 @@ export default function App() {
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' ? selected.file.type : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
       {tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
-        {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></div>}
+        {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="conversion-presets" aria-label="One-click batch conversion presets"><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/png')}>CONVERT ALL TO PNG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/jpeg')}>CONVERT ALL TO JPG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/webp')}>CONVERT ALL TO WEBP</button></div><small>Choose a preset to convert every image in your queue immediately.</small></div>}
         <div className="size-comparison">
           <div><span>Before:</span><strong>{formatBytes(selected.file.size)}</strong></div>
           <div><span>After:</span><strong className={selected.outputSize && selected.outputSize < selected.file.size ? 'positive':''}>{selected.outputSize ? formatBytes(selected.outputSize)+' ('+ (selected.outputSize < selected.file.size ? '-' : '+') + Math.abs(savingFor(selected))+'%)' : '—'}</strong></div>
