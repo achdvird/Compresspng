@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 
 type Meta = Record<string, string>;
 type HeicConverter = (options: { blob: Blob; toType: string; quality?: number }) => Promise<Blob | Blob[]>;
@@ -175,12 +175,14 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'|'quality'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'|'quality'|'background'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [targetDpi, setTargetDpi] = useState('300');
   const [printWidth, setPrintWidth] = useState('12');
   const [printHeight, setPrintHeight] = useState('12');
+  const [removeBgColor, setRemoveBgColor] = useState('#ffffff');
+  const [removeBgTolerance, setRemoveBgTolerance] = useState(35);
   const [borderPadding, setBorderPadding] = useState('24');
   const [borderWidth, setBorderWidth] = useState('4');
   const [borderColor, setBorderColor] = useState('#ff8a00');
@@ -366,27 +368,86 @@ export default function App() {
     }));
   }
 
+  async function sampleBackgroundColor(event: MouseEvent<HTMLImageElement>) {
+    if (!selected) return;
+    const image = await createImageBitmap(selected.sourceBlob || selected.file);
+    try {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = Math.max(0, Math.min(image.width - 1, Math.floor((event.clientX - rect.left) / rect.width * image.width)));
+      const y = Math.max(0, Math.min(image.height - 1, Math.floor((event.clientY - rect.top) / rect.height * image.height)));
+      const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not sample this image.');
+      ctx.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
+      const pixel = ctx.getImageData(0, 0, 1, 1).data;
+      setRemoveBgColor('#' + [pixel[0], pixel[1], pixel[2]].map(value => value.toString(16).padStart(2, '0')).join(''));
+      setNotice('Sampled background color from the image.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not sample background color.'); }
+    finally { image.close(); }
+  }
+
+  async function processBackgroundRemoval(item: Item): Promise<number> {
+    const image = await createImageBitmap(item.sourceBlob || item.file);
+    try {
+      const width = image.width, height = image.height, count = width * height;
+      if (count > 10000000) throw new Error('This image is too large for safe local background cleanup. Try an image with 10 megapixels or fewer.');
+      const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Your browser could not process this image.');
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, width, height), data = pixels.data;
+      const hex = removeBgColor.replace('#', '');
+      const target = [parseInt(hex.slice(0,2),16), parseInt(hex.slice(2,4),16), parseInt(hex.slice(4,6),16)];
+      const tolerance = Math.max(0, Math.min(150, Number(removeBgTolerance) || 0));
+      const visited = new Uint8Array(count), queue = new Uint32Array(count);
+      let head = 0, tail = 0, removed = 0;
+      const inspect = (index: number) => {
+        if (index < 0 || index >= count || visited[index]) return;
+        visited[index] = 1;
+        const p = index * 4;
+        if (Math.max(Math.abs(data[p]-target[0]), Math.abs(data[p+1]-target[1]), Math.abs(data[p+2]-target[2])) <= tolerance && data[p+3] > 0) queue[tail++] = index;
+      };
+      for (let x=0;x<width;x++) { inspect(x); inspect((height-1)*width+x); }
+      for (let y=1;y<height-1;y++) { inspect(y*width); inspect(y*width+width-1); }
+      while (head < tail) {
+        const index = queue[head++], p = index * 4;
+        if (data[p+3] !== 0) { data[p+3] = 0; removed++; }
+        const x = index % width;
+        if (x > 0) inspect(index-1);
+        if (x < width-1) inspect(index+1);
+        if (index >= width) inspect(index-width);
+        if (index < count-width) inspect(index+width);
+      }
+      ctx.putImageData(pixels, 0, 0);
+      const blob = await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not create transparent PNG output.')),'image/png'));
+      const url = URL.createObjectURL(blob);
+      setItems(prev=>prev.map(entry=>{if(entry.id!==item.id)return entry;if(entry.result)URL.revokeObjectURL(entry.result);return {...entry,result:url,outputSize:blob.size};}));
+      return removed;
+    } finally { image.close(); }
+  }
+
   async function processAll(targetFormat?: string) {
     if (!items.length) return;
     const activeTab = targetFormat ? 'converter' : tab;
     if (targetFormat) { setTab('converter'); setFormat(targetFormat); }
     setBusy(true); setNotice('');
     setProgressTotal(items.length); setCompletedCount(0);
-    let done = 0;
+    let done = 0, removedPixels = 0;
     try {
       for (const item of items) {
         setProcessingId(item.id);
         await new Promise(resolve => window.setTimeout(resolve, 80));
-        await processOne(item, activeTab === 'exif', targetFormat);
+        if (activeTab === 'background') removedPixels += await processBackgroundRemoval(item);
+        else await processOne(item, activeTab === 'exif', targetFormat);
         done++;
         setCompletedCount(done);
       }
-      setNotice(activeTab === 'dpi' ? 'Resolution metadata set to ' + (Number(targetDpi) || 300) + ' DPI for ' + done + ' image(s). Pixel dimensions were preserved.' : activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'border' ? 'Border and padding applied to ' + done + ' image(s).' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(activeTab === 'background' ? 'Background cleanup completed for ' + done + ' image(s). ' + removedPixels.toLocaleString() + ' pixels made transparent.' : activeTab === 'dpi' ? 'Resolution metadata set to ' + (Number(targetDpi) || 300) + ' DPI for ' + done + ' image(s). Pixel dimensions were preserved.' : activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'border' ? 'Border and padding applied to ' + done + ' image(s).' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
 
-  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
+  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'background' ? '-background-removed' : tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'background' ? 'image/png' : tab === 'exif' || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
 
   function renameItem(id: string, value: string) {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
@@ -417,8 +478,8 @@ export default function App() {
   }
 
   const batchPreviewName = (item: Item, index: number) => {
-    const suffix = tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
-    return smartRenameBase(item, index) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : format);
+    const suffix = tab === 'background' ? '-background-removed' : tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
+    return smartRenameBase(item, index) + suffix + '.' + extension(tab === 'background' ? 'image/png' : tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : format);
   };
 
   async function compareMetadata() {
@@ -521,6 +582,7 @@ export default function App() {
         <button className={tab==='dpi'?'active':''} onClick={()=>{setTab('dpi');setNotice('');}}>DPI Editor</button>
         <button className={tab==='compare'?'active':''} onClick={()=>{setTab('compare');setNotice('');setMetadataComparison([]);}}>Metadata Compare</button>
         <button className={tab==='quality'?'active':''} onClick={()=>{setTab('quality');setNotice('');}}>Resolution Check</button>
+        <button className={tab==='background'?'active':''} onClick={()=>{setTab('background');setNotice('');}}>BG Remover</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -575,7 +637,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              {tab !== 'quality' && <button className="process-button" disabled={busy || (tab==='compare' && !selected?.result)} onClick={()=>tab==='compare'?compareMetadata():processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='compare'?'COMPARE METADATA':tab==='converter'?'CONVERT':'COMPRESS'}</button>}
+              {tab !== 'quality' && <button className="process-button" disabled={busy || (tab==='compare' && !selected?.result)} onClick={()=>tab==='compare'?compareMetadata():processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='compare'?'COMPARE METADATA':tab==='background'?'REMOVE BACKGROUND':tab==='converter'?'CONVERT':'COMPRESS'}</button>}
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
@@ -596,8 +658,8 @@ export default function App() {
         <div className="batch-rename-preview"><strong>Preview filenames</strong>{items.slice(0,5).map((item,index)=><span key={item.id}>{batchPreviewName(item,index)}</span>)}{items.length>5 && <small>and {items.length-5} more…</small>}</div>
         <small>Tokens: {'{name}'}, {'{index}'}, {'{width}'}, {'{height}'}, {'{date}'}, {'{format}'}. Without tokens, numbering is appended automatically. Original files are unchanged.</small>
       </div>
-      <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' || tab === 'dpi' || tab === 'border' || tab === 'metadata' ? (selected.sourceBlob?.type || selected.file.type) : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
-      {tab === 'quality' ? <div className="resolution-check">
+      <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'background' ? 'image/png' : tab === 'exif' || tab === 'resize' || tab === 'dpi' || tab === 'border' || tab === 'metadata' ? (selected.sourceBlob?.type || selected.file.type) : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
+      {tab === 'background' ? <div className="background-remover"><div className="metadata-editor-heading"><strong>Remove a flat or uniform background</strong><span>Click the image to sample its background color, then adjust tolerance. The same sampled color is used for every image in the queue.</span></div><div className="background-sample-wrap"><img className="background-sample-image" src={selected.preview} alt="Click to sample background color" onClick={sampleBackgroundColor}/><span>Tap the background area to sample a color</span></div><div className="background-controls"><label>Sampled background color<input type="color" value={removeBgColor} onChange={e=>setRemoveBgColor(e.target.value)}/></label><label>Tolerance: {removeBgTolerance}<input type="range" min="0" max="150" value={removeBgTolerance} onChange={e=>setRemoveBgTolerance(Number(e.target.value))}/></label></div><div className="background-swatch"><span style={{backgroundColor:removeBgColor}}/> Selected color: {removeBgColor}</div><small>This tool removes only background-colored pixels connected to the image edges. It works best on plain backgrounds; it is not AI subject segmentation. Output is transparent PNG and processing stays on your device. For batch use, choose a color that matches the backgrounds across the queue.</small></div> : tab === 'quality' ? <div className="resolution-check">
 <div className="metadata-editor-heading"><strong>Print resolution quality check</strong><span>Estimate effective pixels per inch at your intended print size. This measures pixel resolution, not focus, sharpness, or source-image quality.</span></div>
 <div className="resolution-selected"><strong>{selected.width && selected.height ? selected.width + ' × ' + selected.height + ' px' : 'Dimensions unavailable'}</strong><span>{selected.width && selected.height ? (selected.width*selected.height/1000000).toFixed(2) + ' megapixels' : 'Could not read image dimensions'}</span></div>
 <div className="resolution-inputs"><label>Target print width (in)<input type="number" min="0.1" max="200" step="0.1" value={printWidth} onChange={e=>setPrintWidth(e.target.value)}/></label><label>Target print height (in)<input type="number" min="0.1" max="200" step="0.1" value={printHeight} onChange={e=>setPrintHeight(e.target.value)}/></label></div>
