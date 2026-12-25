@@ -368,7 +368,7 @@ export default function App() {
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    createImageBitmap(selected.file).then(image => {
+    createImageBitmap(selected.sourceBlob || selected.file).then(image => {
       if (active) { setResizeRatio(image.width / image.height); setResizeWidth(String(image.width)); setResizeHeight(String(image.height)); }
       image.close();
     }).catch(() => undefined);
