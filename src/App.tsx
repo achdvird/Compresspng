@@ -175,10 +175,12 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'|'quality'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [targetDpi, setTargetDpi] = useState('300');
+  const [printWidth, setPrintWidth] = useState('12');
+  const [printHeight, setPrintHeight] = useState('12');
   const [borderPadding, setBorderPadding] = useState('24');
   const [borderWidth, setBorderWidth] = useState('4');
   const [borderColor, setBorderColor] = useState('#ff8a00');
@@ -518,6 +520,7 @@ export default function App() {
         <button className={tab==='border'?'active':''} onClick={()=>{setTab('border');setNotice('');}}>Border &amp; Padding</button>
         <button className={tab==='dpi'?'active':''} onClick={()=>{setTab('dpi');setNotice('');}}>DPI Editor</button>
         <button className={tab==='compare'?'active':''} onClick={()=>{setTab('compare');setNotice('');setMetadataComparison([]);}}>Metadata Compare</button>
+        <button className={tab==='quality'?'active':''} onClick={()=>{setTab('quality');setNotice('');}}>Resolution Check</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -572,7 +575,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy || (tab==='compare' && !selected?.result)} onClick={()=>tab==='compare'?compareMetadata():processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='compare'?'COMPARE METADATA':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              {tab !== 'quality' && <button className="process-button" disabled={busy || (tab==='compare' && !selected?.result)} onClick={()=>tab==='compare'?compareMetadata():processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='dpi'?'SET DPI':tab==='compare'?'COMPARE METADATA':tab==='converter'?'CONVERT':'COMPRESS'}</button>}
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
