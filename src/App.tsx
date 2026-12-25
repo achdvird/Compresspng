@@ -733,6 +733,7 @@ export default function App() {
         <h2>Explore all free image tools</h2>
         <p>Open a dedicated guide for each CompressPNG tool:</p>
         <ul>
+          <li><a href="/compress-png/">Compress PNG Online</a></li>
           <li><a href="/image-compressor/">Free Image Compressor</a></li>
           <li><a href="/image-converter/">Image Format Converter</a></li>
           <li><a href="/image-resizer/">Image Resizer</a></li>
