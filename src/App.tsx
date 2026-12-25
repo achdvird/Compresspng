@@ -213,7 +213,11 @@ export default function App() {
   itemsRef.current = items;
   useEffect(() => () => { itemsRef.current.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); }); }, []);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tool') === 'background') setTab('background');
+    const requestedTool = new URLSearchParams(window.location.search).get('tool');
+    const validTools = ['converter', 'compress', 'resize', 'exif', 'metadata', 'border', 'dpi', 'compare', 'quality', 'background'] as const;
+    if (requestedTool && validTools.includes(requestedTool as typeof validTools[number])) {
+      setTab(requestedTool as typeof validTools[number]);
+    }
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
@@ -725,6 +729,22 @@ export default function App() {
           <p>Use the EXIF viewer to check readable camera details, remove EXIF data, compare metadata, or edit supported image metadata. Metadata availability depends on the image format and the information stored in the original file.</p>
         </article>
       </div>
+      <nav className="seo-tool-directory" aria-label="All image tools">
+        <h2>Explore all free image tools</h2>
+        <p>Open a dedicated guide for each CompressPNG tool:</p>
+        <ul>
+          <li><a href="/Compresspng/image-compressor/">Free Image Compressor</a></li>
+          <li><a href="/Compresspng/image-converter/">Image Format Converter</a></li>
+          <li><a href="/Compresspng/image-resizer/">Image Resizer</a></li>
+          <li><a href="/Compresspng/exif-viewer-remover/">EXIF Viewer &amp; Remover</a></li>
+          <li><a href="/Compresspng/image-metadata-editor/">Image Metadata Editor</a></li>
+          <li><a href="/Compresspng/metadata-comparison/">Image Metadata Comparison</a></li>
+          <li><a href="/Compresspng/image-border-padding/">Image Border &amp; Padding</a></li>
+          <li><a href="/Compresspng/dpi-editor/">Image DPI Editor</a></li>
+          <li><a href="/Compresspng/image-resolution-checker/">Image Resolution Checker</a></li>
+          <li><a href="/Compresspng/background-remover/">Background Remover</a></li>
+        </ul>
+      </nav>
       <div className="seo-howto">
         <h2>How to compress an image</h2>
         <ol>
