@@ -103,3 +103,7 @@
 @media(max-width:600px){.top-actions{gap:8px}.theme-toggle{padding:8px 9px;gap:5px;font-size:9px}.top{gap:8px}.privacy{max-width:105px;text-align:right;line-height:1.35}}
 
 
+
+
+/* Duplicate image detection notice */
+.status-message{max-width:680px;margin-left:auto;margin-right:auto;padding:0 12px;line-height:1.5}
