@@ -83,7 +83,7 @@ function embedEditableMetadata(blob: Blob, fields: Meta): Promise<Blob> {
     if (blob.type === 'image/png' && data.length>8 && data[0]===137 && data[1]===80) {
       const keyword=enc.encode('XML:com.adobe.xmp'), text=new Uint8Array(keyword.length+2+xmp.length); text.set(keyword); text.set(xmp,keyword.length+2);
       const chunk=new Uint8Array(text.length+12), view=new DataView(chunk.buffer); view.setUint32(0,text.length); chunk.set(enc.encode('iTXt'),4); chunk.set(text,8); view.setUint32(8+text.length,crc32(chunk.slice(4,8+text.length)));
-      let pos=8; while(pos+12<=data.length && enc.decode(data.slice(pos+4,pos+8))!=='IEND') pos+=12+new DataView(data.buffer,data.byteOffset+pos, data.length-pos).getUint32(0);
+      let pos=8; while(pos+12<=data.length && new TextDecoder().decode(data.slice(pos+4,pos+8))!=='IEND') pos+=12+new DataView(data.buffer,data.byteOffset+pos, data.length-pos).getUint32(0);
       const out=new Uint8Array(data.length+chunk.length); out.set(data.slice(0,pos)); out.set(chunk,pos); out.set(data.slice(pos),pos+chunk.length); return new Blob([out],{type:'image/png'});
     }
     throw new Error('Metadata editing currently supports JPEG and PNG outputs. Choose JPEG or PNG for this image.');
