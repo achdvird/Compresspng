@@ -390,17 +390,34 @@ export default function App() {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
   }
 
+  const smartRenameBase = (item: Item, index: number) => {
+    const rawTemplate = batchPrefix.trim() || 'image-';
+    const hasTokens = /\{(?:name|index|width|height|date|format)\}/i.test(rawTemplate);
+    const originalName = item.file.name.replace(/\.[^.]+$/, '');
+    const date = new Date(item.file.lastModified || Date.now()).toISOString().slice(0, 10);
+    const values: Record<string, string> = {
+      name: originalName,
+      index: String(index + 1),
+      width: String(item.width || 0),
+      height: String(item.height || 0),
+      date,
+      format: extension(item.sourceBlob?.type || item.file.type)
+    };
+    const expanded = hasTokens
+      ? rawTemplate.replace(/\{(name|index|width|height|date|format)\}/gi, (_, key: string) => values[key.toLowerCase()] || '')
+      : rawTemplate + (index + 1);
+    return expanded.replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '').replace(/^\.+/g, '') || 'image-' + (index + 1);
+  };
+
   function applyBatchRename() {
-    const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
-    setItems(prev => prev.map((item, index) => ({ ...item, outputName: prefix + (index + 1) })));
-    setNotice('Renamed ' + items.length + ' image(s). Numbering starts at 1.');
+    setItems(prev => prev.map((item, index) => ({ ...item, outputName: smartRenameBase(item, index) })));
+    setNotice('Applied smart filename template to ' + items.length + ' image(s). Numbering starts at 1. Tokens: {name}, {index}, {width}, {height}, {date}, {format}.');
   }
 
   const batchPreviewName = (item: Item, index: number) => {
-    const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
     const suffix = tab === 'dpi' ? '-dpi-' + (Number(targetDpi) || 300) : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
-    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : format);
-  }
+    return smartRenameBase(item, index) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' || tab === 'dpi' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : format);
+  };
 
   async function compareMetadata() {
     if (!selected?.result || comparisonLoading) return;
@@ -571,10 +588,10 @@ export default function App() {
       <div className="details-title"><h2>{selected.file.name}</h2><span>{extension(selected.file.type).toUpperCase()} · {selected.file.type.split('/')[1]?.toUpperCase()}</span></div>
       <div className="batch-rename">
         <div className="batch-rename-heading"><strong>Batch image renaming</strong><span>Numbered from 1, 2, 3…</span></div>
-        <label htmlFor="batch-prefix">Filename prefix</label>
-        <div className="batch-rename-input"><input id="batch-prefix" type="text" value={batchPrefix} onChange={e=>setBatchPrefix(e.target.value)} placeholder="e.g. vacation-"/><button type="button" disabled={busy || !items.length} onClick={applyBatchRename}>APPLY TO ALL</button></div>
+        <label htmlFor="batch-prefix">Filename template</label>
+        <div className="batch-rename-input"><input id="batch-prefix" type="text" value={batchPrefix} onChange={e=>setBatchPrefix(e.target.value)} placeholder="e.g. product-{index}-{width}x{height}"/><button type="button" disabled={busy || !items.length} onClick={applyBatchRename}>APPLY TO ALL</button></div>
         <div className="batch-rename-preview"><strong>Preview filenames</strong>{items.slice(0,5).map((item,index)=><span key={item.id}>{batchPreviewName(item,index)}</span>)}{items.length>5 && <small>and {items.length-5} more…</small>}</div>
-        <small>Applying this updates the output names for all images; original files are unchanged.</small>
+        <small>Tokens: {name}, {index}, {width}, {height}, {date}, {format}. Without tokens, numbering is appended automatically. Original files are unchanged.</small>
       </div>
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' || tab === 'dpi' || tab === 'border' || tab === 'metadata' ? (selected.sourceBlob?.type || selected.file.type) : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
       {tab === 'compare' ? <div className="metadata-compare"><div className="metadata-editor-heading"><strong>Original vs processed metadata</strong><span>Compare file properties and readable EXIF fields. Process an image first, then run the comparison.</span></div>{!selected.result ? <p className="metadata-compare-empty">No processed copy yet. Use Compressor, Converter, Resize, or another processing tool first.</p> : <><button type="button" disabled={comparisonLoading} onClick={compareMetadata}>{comparisonLoading?'COMPARING…':'COMPARE ORIGINAL & PROCESSED'}</button>{metadataComparison.length>0 && <div className="metadata-compare-table"><div className="metadata-compare-row metadata-compare-head"><strong>Property</strong><strong>Original</strong><strong>Processed</strong><strong>Change</strong></div>{metadataComparison.map((row,index)=><div className="metadata-compare-row" key={row.label+index}><strong>{row.label}</strong><span>{row.original}</span><span>{row.processed}</span><b className={row.changed?'metadata-changed':'metadata-same'}>{row.changed?'Changed':'Same'}</b></div>)}</div>}<small>Comparison is performed locally. EXIF fields are shown when readable; other metadata formats may not be exposed by the browser.</small></>}</div> : tab === 'dpi' ? <div className="dpi-editor"><div className="metadata-editor-heading"><strong>Print resolution</strong><span>Set DPI metadata without changing the image's pixel dimensions</span></div><label>Target resolution<select value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}><option value="72">72 DPI — screen / draft</option><option value="150">150 DPI — standard print</option><option value="300">300 DPI — high-quality print</option><option value="600">600 DPI — fine detail</option><option value="1200">1200 DPI — specialized print</option></select></label><label>Custom DPI<input type="number" min="1" max="65535" value={targetDpi} onChange={e=>setTargetDpi(e.target.value)}/></label><div className="dpi-size"><strong>Estimated print size at {Math.max(1,Number(targetDpi)||300)} DPI</strong><span>{(selected.width/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height/Math.max(1,Number(targetDpi)||300)).toFixed(2)} inches</span><span>{(selected.width*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} × {(selected.height*2.54/Math.max(1,Number(targetDpi)||300)).toFixed(2)} cm</span></div><button type="button" disabled={busy||!items.length||!Number.isFinite(Number(targetDpi))||Number(targetDpi)<1||Number(targetDpi)>65535} onClick={()=>processSelectedImage()}>APPLY DPI TO SELECTED IMAGE</button><small>Use SET DPI above to apply this setting to every image. PNG and JPEG are supported. Original pixel dimensions are preserved; only resolution metadata changes.</small></div> : tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
