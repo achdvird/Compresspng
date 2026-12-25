@@ -101,3 +101,9 @@
 :root[data-theme="dark"] .queue-select-all{background:#3a3027;color:#ffc17d}
 :root[data-theme="dark"] .comparison-empty>div>span,:root[data-theme="dark"] .comparison-label{background:#30343e;color:#ffb45d}
 @media(max-width:600px){.top-actions{gap:8px}.theme-toggle{padding:8px 9px;gap:5px;font-size:9px}.top{gap:8px}.privacy{max-width:105px;text-align:right;line-height:1.35}}
+
+
+/* Native sharing for completed image cards */
+.card-save{left:8px;right:calc(50% + 4px)}
+.card-share{position:absolute;z-index:4;bottom:9px;left:calc(50% + 4px);right:8px;height:35px;border:0;border-radius:8px;background:var(--dark-orange);color:#fff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 2px 10px #0002}
+.card-share:active{transform:translateY(1px)}
