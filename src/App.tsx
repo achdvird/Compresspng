@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 type Meta = Record<string, string>;
-type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; outputName?: string; metadata: Meta; width: number; height: number };
+type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; outputName?: string; fingerprint?: string; metadata: Meta; width: number; height: number };
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
 
@@ -132,21 +132,38 @@ export default function App() {
   async function addFiles(list: FileList | File[]) {
     const incoming = Array.from(list), accepted = incoming.filter(f => ['image/png','image/jpeg','image/webp'].includes(f.type));
     const rejected = incoming.length - accepted.length;
-    const additions = await Promise.all(accepted.map(async file => {
+    const seen = new Set(itemsRef.current.map(item => item.fingerprint).filter(Boolean) as string[]);
+    const additions: Item[] = [];
+    let duplicates = 0;
+    for (const file of accepted) {
       const buffer = await file.arrayBuffer();
+      let fingerprint: string;
+      try {
+        fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))).map(value => value.toString(16).padStart(2, '0')).join('');
+      } catch {
+        let hash = 2166136261;
+        for (const byte of new Uint8Array(buffer)) { hash ^= byte; hash = Math.imul(hash, 16777619); }
+        fingerprint = 'fallback-' + (hash >>> 0) + '-' + buffer.byteLength;
+      }
+      if (seen.has(fingerprint)) { duplicates++; continue; }
+      seen.add(fingerprint);
       let width = 0, height = 0;
       try {
         const image = await createImageBitmap(file);
         width = image.width; height = image.height;
         image.close();
       } catch { /* Keep the file in the queue even if dimensions cannot be read. */ }
-      return { id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), metadata: readExif(buffer), width, height } as Item;
-    }));
+      additions.push({ id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), fingerprint, metadata: readExif(buffer), width, height });
+    }
     setItems(prev => [...prev, ...additions]);
     setProgressTotal(0); setCompletedCount(0);
-    if (additions.length) setCurrent(items.length);
-    setStatus('Added ' + additions.length + ' of ' + incoming.length + (rejected ? '. Unsupported files skipped: ' + rejected + '.' : ' file(s).'));
-    setNotice('');
+    if (additions.length) setCurrent(itemsRef.current.length);
+    const message = 'Added ' + additions.length + ' image(s).' +
+      (duplicates ? ' Skipped ' + duplicates + ' duplicate image(s).' : '') +
+      (rejected ? ' Unsupported files skipped: ' + rejected + '.' : '');
+    setStatus(message);
+    if (duplicates) setNotice(duplicates + ' duplicate image(s) detected and skipped.');
+    else setNotice('');
   }
 
   useEffect(() => {
