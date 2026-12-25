@@ -1,7 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 
 type Meta = Record<string, string>;
-type Item = { id: string; file: File; preview: string; result?: string; outputSize?: number; outputName?: string; fingerprint?: string; metadata: Meta; width: number; height: number };
+type HeicConverter = (options: { blob: Blob; toType: string; quality?: number }) => Promise<Blob | Blob[]>;
+declare global { interface Window { heic2any?: HeicConverter } }
+let heicLoader: Promise<HeicConverter> | null = null;
+async function decodeHeic(file: File): Promise<Blob> {
+  if (!heicLoader) heicLoader = new Promise<HeicConverter>((resolve, reject) => {
+    if (window.heic2any) { resolve(window.heic2any); return; }
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+    script.async = true;
+    script.onload = () => window.heic2any ? resolve(window.heic2any) : reject(new Error('HEIC decoder could not be initialized.'));
+    script.onerror = () => { heicLoader = null; reject(new Error('Could not load the HEIC decoder. Check your internet connection and try again.')); };
+    document.head.appendChild(script);
+  });
+  const converter = await heicLoader;
+  const converted = await converter({ blob: file, toType: 'image/png' });
+  return Array.isArray(converted) ? converted[0] : converted;
+}
+const isHeicFile = (file: File) => ['image/heic','image/heif','image/heic-sequence','image/heif-sequence'].includes(file.type.toLowerCase()) || /\\.(heic|heif)$/i.test(file.name);
+type Item = { id: string; file: File; sourceBlob?: Blob; preview: string; result?: string; outputSize?: number; outputName?: string; fingerprint?: string; metadata: Meta; width: number; height: number };
 const formatBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 const extension = (mime: string) => mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1] || 'png';
 
@@ -132,11 +150,11 @@ export default function App() {
   }, [darkMode]);
 
   async function addFiles(list: FileList | File[]) {
-    const incoming = Array.from(list), accepted = incoming.filter(f => ['image/png','image/jpeg','image/webp'].includes(f.type));
+    const incoming = Array.from(list), accepted = incoming.filter(f => ['image/png','image/jpeg','image/webp'].includes(f.type) || isHeicFile(f));
     const rejected = incoming.length - accepted.length;
     const seen = new Set(itemsRef.current.map(item => item.fingerprint).filter(Boolean) as string[]);
     const additions: Item[] = [];
-    let duplicates = 0;
+    let duplicates = 0, decodeFailed = 0;
     for (const file of accepted) {
       const buffer = await file.arrayBuffer();
       let fingerprint: string;
@@ -149,19 +167,24 @@ export default function App() {
       }
       if (seen.has(fingerprint)) { duplicates++; continue; }
       seen.add(fingerprint);
-      let width = 0, height = 0;
+      let sourceBlob: Blob = file;
       try {
-        const image = await createImageBitmap(file);
-        width = image.width; height = image.height;
+        if (isHeicFile(file)) sourceBlob = await decodeHeic(file);
+        const image = await createImageBitmap(sourceBlob);
+        const width = image.width, height = image.height;
         image.close();
-      } catch { /* Keep the file in the queue even if dimensions cannot be read. */ }
-      additions.push({ id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), fingerprint, metadata: readExif(buffer), width, height });
+        additions.push({ id: String(Date.now()) + Math.random().toString(16).slice(2), file, ...(sourceBlob !== file ? { sourceBlob } : {}), preview: URL.createObjectURL(sourceBlob), fingerprint, metadata: readExif(buffer), width, height });
+      } catch {
+        if (isHeicFile(file)) { decodeFailed++; continue; }
+        additions.push({ id: String(Date.now()) + Math.random().toString(16).slice(2), file, preview: URL.createObjectURL(file), fingerprint, metadata: readExif(buffer), width: 0, height: 0 });
+      }
     }
     setItems(prev => [...prev, ...additions]);
     setProgressTotal(0); setCompletedCount(0);
     if (additions.length) setCurrent(itemsRef.current.length);
     const message = 'Added ' + additions.length + ' image(s).' +
       (duplicates ? ' Skipped ' + duplicates + ' duplicate image(s).' : '') +
+      (decodeFailed ? ' Could not decode ' + decodeFailed + ' HEIC/HEIF file(s).' : '') +
       (rejected ? ' Unsupported files skipped: ' + rejected + '.' : '');
     setStatus(message);
     if (duplicates) setNotice(duplicates + ' duplicate image(s) detected and skipped.');
@@ -171,7 +194,7 @@ export default function App() {
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent) => {
       const files = Array.from(event.clipboardData?.files || []);
-      const images = files.filter(file => ['image/png','image/jpeg','image/webp'].includes(file.type));
+      const images = files.filter(file => ['image/png','image/jpeg','image/webp'].includes(file.type) || isHeicFile(file));
       if (!images.length) return;
       event.preventDefault();
       void addFiles(images);
@@ -239,7 +262,7 @@ export default function App() {
   }
 
   async function processOne(item: Item, removeOnly = false, mimeOverride?: string) {
-    const image = await createImageBitmap(item.file);
+    const image = await createImageBitmap(item.sourceBlob || item.file);
     const canvas = document.createElement('canvas');
     const requestedWidth = Number(resizeWidth);
     const requestedHeight = Number(resizeHeight);
@@ -247,7 +270,7 @@ export default function App() {
     canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' ? item.file.type : (mimeOverride || format);
+    const mime = removeOnly || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
     if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     image.close();
@@ -289,7 +312,7 @@ export default function App() {
     finally { setProcessingId(null); setBusy(false); }
   }
 
-  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
+  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : format);
 
   function renameItem(id: string, value: string) {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
@@ -304,7 +327,7 @@ export default function App() {
   const batchPreviewName = (item: Item, index: number) => {
     const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
     const suffix = tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed';
-    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' ? item.file.type : format);
+    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : format);
   }
 
   function saveItem(item: Item) {
@@ -368,14 +391,14 @@ export default function App() {
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
         onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node | null))setDragActive(false);}}
         onDrop={e=>{e.preventDefault();setDragActive(false);if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files);}}>
-        {dragActive && <div className="drag-overlay"><span className="upload-icon">↑</span><strong>DROP YOUR IMAGES HERE</strong><span>PNG, JPG and WebP</span></div>}
+        {dragActive && <div className="drag-overlay"><span className="upload-icon">↑</span><strong>DROP YOUR IMAGES HERE</strong><span>PNG, JPG, WebP, HEIC and HEIF</span></div>}
         <div className="toolbar">
           <button className="select-files" onClick={()=>inputRef.current?.click()}><span>⊕</span> SELECT FILES</button>
           <button className="clear-files" onClick={clearAll}><span>⊗</span> CLEAR</button>
-          <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
+          <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp,.heic,.heif,image/heic,image/heif" multiple hidden onChange={e=>{if(e.target.files?.length) addFiles(e.target.files);e.currentTarget.value='';}}/>
         </div>
-        <div className="drop-hint">Drag and drop images here, or paste a copied image with Ctrl + V</div>
-        {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG and WebP · Multiple files supported</span></button> :
+        <div className="drop-hint">PNG, JPG, WebP and iPhone HEIC/HEIF · Drag, drop or paste images · Files stay on your device</div>
+        {items.length === 0 ? <button className="drop" onClick={()=>inputRef.current?.click()}><span className="upload-icon">↑</span><strong>Select images to get started</strong><span>PNG, JPG, WebP, HEIC and HEIF · Multiple files supported</span></button> :
           <>
             <div className="gallery-heading"><span>{items.length} {items.length===1?'IMAGE':'IMAGES'} ADDED</span><span>Tap a card to view details</span></div>
             <div className="queue-controls">
