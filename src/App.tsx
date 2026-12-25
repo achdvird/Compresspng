@@ -713,6 +713,10 @@ export default function App() {
           <p>Image compression, conversion and editing run in your browser. Your selected image files are not uploaded to a processing server. This helps you work with personal photos and website assets while keeping the originals on your device.</p>
         </article>
         <article>
+          <h3>Remove a simple image background</h3>
+          <p>Use the background remover to make a uniform background transparent. Select a background color from the image and remove connected areas of that color. It works best on images with clean, solid-color backgrounds; it is not an AI subject-segmentation tool.</p>
+        </article>
+        <article>
           <h3>Inspect and manage image metadata</h3>
           <p>Use the EXIF viewer to check readable camera details, remove EXIF data, compare metadata, or edit supported image metadata. Metadata availability depends on the image format and the information stored in the original file.</p>
         </article>
@@ -747,6 +751,10 @@ export default function App() {
         <article>
           <h3>Can I process multiple images at once?</h3>
           <p>Yes. Add multiple images to the queue, process them with the selected tool, and use Save All to download the completed files together.</p>
+        </article>
+        <article>
+          <h3>Can I remove an image background?</h3>
+          <p>Yes. The background remover can remove a selected background color and make connected matching areas transparent. It works best with plain, uniform backgrounds rather than complex scenes or detailed hair and edges.</p>
         </article>
         <article>
           <h3>Does resizing change the original file?</h3>
