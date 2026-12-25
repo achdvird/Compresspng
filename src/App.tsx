@@ -143,9 +143,14 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'>('compress');
   const [format, setFormat] = useState('image/webp');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
+  const [borderPadding, setBorderPadding] = useState('24');
+  const [borderWidth, setBorderWidth] = useState('4');
+  const [borderColor, setBorderColor] = useState('#ff8a00');
+  const [backgroundColor, setBackgroundColor] = useState('#ffffff');
+  const [transparentBackground, setTransparentBackground] = useState(false);
   const [resizeWidth, setResizeWidth] = useState('');
   const [resizeHeight, setResizeHeight] = useState('');
   const [resizeRatio, setResizeRatio] = useState(1);
@@ -290,13 +295,19 @@ export default function App() {
     const canvas = document.createElement('canvas');
     const requestedWidth = Number(resizeWidth);
     const requestedHeight = Number(resizeHeight);
-    canvas.width = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth)) : image.width;
-    canvas.height = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
+    const baseWidth = tab === 'resize' && requestedWidth > 0 ? Math.min(12000, Math.round(requestedWidth)) : image.width;
+    const baseHeight = tab === 'resize' && requestedHeight > 0 ? Math.min(12000, Math.round(requestedHeight)) : image.height;
+    const pad = tab === 'border' ? Math.max(0, Math.min(1000, Math.round(Number(borderPadding) || 0))) : 0;
+    const stroke = tab === 'border' ? Math.max(0, Math.min(100, Math.round(Number(borderWidth) || 0))) : 0;
+    canvas.width = baseWidth + (pad + stroke) * 2;
+    canvas.height = baseHeight + (pad + stroke) * 2;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
-    if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
+    if (mime === 'image/jpeg' || (tab === 'border' && !transparentBackground)) { ctx.fillStyle = tab === 'border' ? backgroundColor : '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    const offset = pad + stroke;
+    ctx.drawImage(image, offset, offset, baseWidth, baseHeight);
+    if (tab === 'border' && stroke > 0) { ctx.strokeStyle = borderColor; ctx.lineWidth = stroke; ctx.strokeRect(stroke / 2, stroke / 2, canvas.width - stroke, canvas.height - stroke); }
     image.close();
     let blob: Blob;
     if (!removeOnly && tab === 'compress') {
@@ -332,12 +343,12 @@ export default function App() {
         done++;
         setCompletedCount(done);
       }
-      setNotice(activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
+      setNotice(activeTab === 'metadata' ? 'Editable metadata embedded in ' + done + ' image(s).' : activeTab === 'exif' ? 'Metadata-free copies are ready. Re-encoding can change image quality or file size.' : activeTab === 'resize' ? done + ' image(s) resized successfully.' : activeTab === 'border' ? 'Border and padding applied to ' + done + ' image(s).' : activeTab === 'converter' ? done + ' image(s) converted to ' + extension(targetFormat || format).toUpperCase() + '.' : done + ' image(s) compressed automatically with quality kept between 70% and 90%.');
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setProcessingId(null); setBusy(false); }
   }
 
-  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' ? (item.sourceBlob?.type || item.file.type) : format);
+  const outputFilename = (item: Item) => (item.outputName?.trim() || item.file.name.replace(/\.[^.]+$/, '')) + (tab === 'metadata' ? '-metadata-edited' : tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed') + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'metadata' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : format);
 
   function renameItem(id: string, value: string) {
     setItems(prev => prev.map(item => item.id === id ? { ...item, outputName: value } : item));
@@ -351,8 +362,8 @@ export default function App() {
 
   const batchPreviewName = (item: Item, index: number) => {
     const prefix = batchPrefix.trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.+$/g, '') || 'image-';
-    const suffix = tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'converter' ? '-converted' : '-compressed';
-    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' ? (item.sourceBlob?.type || item.file.type) : format);
+    const suffix = tab === 'exif' ? '-metadata-removed' : tab === 'resize' ? '-resized' : tab === 'border' ? '-bordered' : tab === 'converter' ? '-converted' : '-compressed';
+    return prefix + (index + 1) + suffix + '.' + extension(tab === 'exif' || tab === 'resize' || tab === 'border' ? (item.sourceBlob?.type || item.file.type) : format);
   }
 
   function saveItem(item: Item) {
@@ -412,6 +423,7 @@ export default function App() {
         <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
         <button className={tab==='metadata'?'active':''} onClick={()=>{setTab('metadata');setNotice('');}}>Metadata</button>
+        <button className={tab==='border'?'active':''} onClick={()=>{setTab('border');setNotice('');}}>Border &amp; Padding</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
@@ -466,7 +478,7 @@ export default function App() {
               <button className="gallery-arrow next" onClick={()=>galleryRef.current?.scrollBy({left:250,behavior:'smooth'})} aria-label="Scroll images right">›</button>
             </div>
             <div className="action-row">
-              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='converter'?'CONVERT':'COMPRESS'}</button>
+              <button className="process-button" disabled={busy} onClick={()=>processAll()}><span>✣</span>{busy?'PROCESSING…':tab==='metadata'?'SAVE METADATA':tab==='exif'?'REMOVE EXIF':tab==='resize'?'RESIZE':tab==='border'?'APPLY BORDER':tab==='converter'?'CONVERT':'COMPRESS'}</button>
               <button className="save-button" disabled={!readyCount || busy} onClick={saveAll}><span>↓</span> SAVE ALL <i>{readyCount}</i></button>
             </div>
             {progressTotal > 0 && <div className="batch-progress" role="status" aria-live="polite">
@@ -488,7 +500,7 @@ export default function App() {
         <small>Applying this updates the output names for all images; original files are unchanged.</small>
       </div>
       <div className="filename-editor"><label htmlFor="output-filename">Output filename</label><div><input id="output-filename" type="text" value={selected.outputName ?? selected.file.name.replace(/\.[^.]+$/, '')} onChange={e=>renameItem(selected.id,e.target.value)} placeholder="Enter a filename"/><span>.{extension(tab === 'exif' || tab === 'resize' ? selected.file.type : format)}</span></div><small>The file extension and processing suffix are added automatically when you save.</small></div>
-      {tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
+      {tab === 'border' ? <div className="border-editor"><div className="metadata-editor-heading"><strong>Image border &amp; padding</strong><span>Add a frame or breathing room around your image</span></div><label>Padding (px)<input type="number" min="0" max="1000" value={borderPadding} onChange={e=>setBorderPadding(e.target.value)}/></label><label>Border thickness (px)<input type="number" min="0" max="100" value={borderWidth} onChange={e=>setBorderWidth(e.target.value)}/></label><label>Border color<input type="color" value={borderColor} onChange={e=>setBorderColor(e.target.value)}/></label><label>Background color<input type="color" value={backgroundColor} onChange={e=>setBackgroundColor(e.target.value)} disabled={transparentBackground}/></label><label className="border-transparent"><input type="checkbox" checked={transparentBackground} onChange={e=>setTransparentBackground(e.target.checked)}/> Transparent background (PNG/WebP)</label><small>Settings apply to the selected image when you press APPLY BORDER. Original files remain unchanged. Transparent backgrounds are preserved where supported.</small></div> : tab === 'metadata' ? <div className="metadata-editor"><div className="metadata-editor-heading"><strong>Edit image metadata</strong><span>Apply these details to one image or the entire queue</span></div>{(['title','author','copyright','description'] as const).map(key=><label key={key}>{key[0].toUpperCase()+key.slice(1)}{key==='description'?<textarea value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder="Describe this image"/>:<input value={editableMetadata[key]} onChange={e=>setEditableMetadata(prev=>({...prev,[key]:e.target.value}))} placeholder={'Enter '+key}/>}</label>)}<button type="button" disabled={busy||!items.length} onClick={()=>processAll()}>APPLY METADATA TO ALL IMAGES</button><small>Choose JPEG or PNG images. Metadata is embedded in the downloaded files; original files remain unchanged.</small></div> : tab !== 'exif' ? <div className="details-content">
         {tab === 'resize' && <div className="resize-controls"><div className="resize-heading"><strong>Resize image</strong><span>Original proportions are locked</span></div><div className="resize-fields"><label>Width (px)<input type="number" min="1" max="12000" value={resizeWidth} onChange={e=>{const v=e.target.value;setResizeWidth(v);if(v && Number(v)>0)setResizeHeight(String(Math.max(1,Math.round(Number(v)/resizeRatio))));}}/></label><span>×</span><label>Height (px)<input type="number" min="1" max="12000" value={resizeHeight} onChange={e=>{const v=e.target.value;setResizeHeight(v);if(v && Number(v)>0)setResizeWidth(String(Math.max(1,Math.round(Number(v)*resizeRatio))));}}/></label></div><p>Choose a width or height, then press RESIZE above. The other dimension updates automatically.</p></div>}
         {tab === 'converter' && <div className="format-control"><label htmlFor="output-format">Convert format</label><select id="output-format" value={format} onChange={e=>setFormat(e.target.value)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="conversion-presets" aria-label="One-click batch conversion presets"><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/png')}>CONVERT ALL TO PNG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/jpeg')}>CONVERT ALL TO JPG</button><button type="button" disabled={busy || !items.length} onClick={()=>processAll('image/webp')}>CONVERT ALL TO WEBP</button></div><small>Choose a preset to convert every image in your queue immediately.</small></div>}
         <div className="size-comparison">
