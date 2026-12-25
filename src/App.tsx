@@ -417,14 +417,21 @@ export default function App() {
       };
       for (let x=0;x<width;x++) { inspect(x); inspect((height-1)*width+x); }
       for (let y=1;y<height-1;y++) { inspect(y*width); inspect(y*width+width-1); }
+      // Use 8-way connectivity so diagonal background pixels at image edges
+      // are included instead of being left behind as isolated-looking specks.
       while (head < tail) {
         const index = queue[head++], p = index * 4;
         if (data[p+3] !== 0) { data[p+3] = 0; removed++; }
-        const x = index % width;
-        if (x > 0) inspect(index-1);
-        if (x < width-1) inspect(index+1);
-        if (index >= width) inspect(index-width);
-        if (index < count-width) inspect(index+width);
+        const x = index % width, y = Math.floor(index / width);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+              inspect(ny * width + nx);
+            }
+          }
+        }
       }
       ctx.putImageData(pixels, 0, 0);
       const blob = await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not create transparent PNG output.')),'image/png'));
