@@ -370,11 +370,12 @@ export default function App() {
 
   async function sampleBackgroundColor(event: MouseEvent<HTMLImageElement>) {
     if (!selected) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const clientX = event.clientX, clientY = event.clientY;
     const image = await createImageBitmap(selected.sourceBlob || selected.file);
     try {
-      const rect = event.currentTarget.getBoundingClientRect();
-      const x = Math.max(0, Math.min(image.width - 1, Math.floor((event.clientX - rect.left) / rect.width * image.width)));
-      const y = Math.max(0, Math.min(image.height - 1, Math.floor((event.clientY - rect.top) / rect.height * image.height)));
+      const x = Math.max(0, Math.min(image.width - 1, Math.floor((clientX - rect.left) / rect.width * image.width)));
+      const y = Math.max(0, Math.min(image.height - 1, Math.floor((clientY - rect.top) / rect.height * image.height)));
       const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Could not sample this image.');
