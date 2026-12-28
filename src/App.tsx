@@ -349,7 +349,7 @@ export default function App() {
     canvas.height = baseHeight + (pad + stroke) * 2;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : (mimeOverride || format);
+    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : tab === 'compress' ? 'image/webp' : (mimeOverride || format);
     if (mime === 'image/jpeg' || (tab === 'border' && !transparentBackground)) { ctx.fillStyle = tab === 'border' ? backgroundColor : '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     const offset = pad + stroke;
     ctx.drawImage(image, offset, offset, baseWidth, baseHeight);
@@ -581,7 +581,7 @@ export default function App() {
     return () => { active = false; };
   }, [selected?.id]);
   const readyCount = items.filter(item => item.result).length;
-  const savingFor = (item: Item) => item.outputSize ? Math.max(0, Math.round((1 - item.outputSize / item.file.size) * 100)) : 0;
+  const savingFor = (item: Item) => item.outputSize ? Math.round(Math.abs(1 - item.outputSize / item.file.size) * 100) : 0;
 
   return <main className="shell">
     <header className="top"><a className="brand" href="#"><span className="brand-icon">C</span>Compress<span>PNG</span></a><div className="top-actions"><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={darkMode}><span aria-hidden="true">{darkMode ? '☀' : '☾'}</span><span>{darkMode ? 'LIGHT MODE' : 'DARK MODE'}</span></button><span className="privacy">🔒 Files stay on your device</span></div></header>
