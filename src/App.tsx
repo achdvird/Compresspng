@@ -349,7 +349,7 @@ export default function App() {
     canvas.height = baseHeight + (pad + stroke) * 2;
     const ctx = canvas.getContext('2d');
     if (!ctx) { image.close(); throw new Error('Your browser could not process this image.'); }
-    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : tab === 'compress' ? 'image/webp' : (mimeOverride || format);
+    const mime = removeOnly || tab === 'resize' || tab === 'metadata' || tab === 'border' || tab === 'dpi' ? (item.sourceBlob?.type || item.file.type) : tab === 'compress' ? 'image/png' : (mimeOverride || format);
     if (mime === 'image/jpeg' || (tab === 'border' && !transparentBackground)) { ctx.fillStyle = tab === 'border' ? backgroundColor : '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     const offset = pad + stroke;
     ctx.drawImage(image, offset, offset, baseWidth, baseHeight);
