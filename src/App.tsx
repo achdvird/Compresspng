@@ -175,7 +175,7 @@ export default function App() {
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
-  const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'|'quality'|'background'>('compress');
+  const [tab, setTab] = useState<'converter'|'compress'|'exif'>('compress');
   const [format, setFormat] = useState('image/png');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [targetDpi, setTargetDpi] = useState('300');
@@ -214,7 +214,7 @@ export default function App() {
   useEffect(() => () => { itemsRef.current.forEach(item => { URL.revokeObjectURL(item.preview); if (item.result) URL.revokeObjectURL(item.result); }); }, []);
   useEffect(() => {
     const requestedTool = new URLSearchParams(window.location.search).get('tool');
-    const validTools = ['converter', 'compress', 'resize', 'exif', 'metadata', 'border', 'dpi', 'compare', 'quality', 'background'] as const;
+    const validTools = ['converter', 'compress', 'exif'] as const;
     if (requestedTool && validTools.includes(requestedTool as typeof validTools[number])) {
       setTab(requestedTool as typeof validTools[number]);
     }
@@ -588,16 +588,9 @@ export default function App() {
     <section className="hero"><div className="eyebrow">FREE ONLINE IMAGE TOOLS</div><h1>Free Online Image Compressor<br/><span>PNG, JPG &amp; WebP</span></h1><p>Compress, resize and convert images in your browser. Your files stay on your device.</p></section>
     <section className="workspace">
       <nav className="tabs workspace-tabs">
-        <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Converter</button>
-        <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compressor</button>
-        <button className={tab==='resize'?'active':''} onClick={()=>{setTab('resize');setNotice('');}}>Resize</button>
+        <button className={tab==='converter'?'active':''} onClick={()=>{setTab('converter');setNotice('');}}>Convert</button>
+        <button className={tab==='compress'?'active':''} onClick={()=>{setTab('compress');setNotice('');}}>Compress</button>
         <button className={tab==='exif'?'active':''} onClick={()=>{setTab('exif');setNotice('');}}>EXIF</button>
-        <button className={tab==='metadata'?'active':''} onClick={()=>{setTab('metadata');setNotice('');}}>Metadata</button>
-        <button className={tab==='border'?'active':''} onClick={()=>{setTab('border');setNotice('');}}>Border &amp; Padding</button>
-        <button className={tab==='dpi'?'active':''} onClick={()=>{setTab('dpi');setNotice('');}}>DPI Editor</button>
-        <button className={tab==='compare'?'active':''} onClick={()=>{setTab('compare');setNotice('');setMetadataComparison([]);}}>Metadata Compare</button>
-        <button className={tab==='quality'?'active':''} onClick={()=>{setTab('quality');setNotice('');}}>Resolution Check</button>
-        <button className={tab==='background'?'active':''} onClick={()=>{setTab('background');setNotice('');}}>BG Remover</button>
       </nav>
       <div className={"panel workspace-panel" + (dragActive ? " drag-active" : "")}
         onDragOver={e=>{e.preventDefault();setDragActive(true);}}
