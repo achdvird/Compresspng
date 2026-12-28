@@ -176,7 +176,7 @@ export default function App() {
   const [batchPrefix, setBatchPrefix] = useState('image-');
   const [current, setCurrent] = useState(0);
   const [tab, setTab] = useState<'converter'|'compress'|'resize'|'exif'|'metadata'|'border'|'dpi'|'compare'|'quality'|'background'>('compress');
-  const [format, setFormat] = useState('image/webp');
+  const [format, setFormat] = useState('image/png');
   const [editableMetadata, setEditableMetadata] = useState<Meta>({ title: '', author: '', copyright: '', description: '' });
   const [targetDpi, setTargetDpi] = useState('300');
   const [printWidth, setPrintWidth] = useState('12');
